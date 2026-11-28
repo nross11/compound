@@ -136,12 +136,6 @@ function Targets({ t, s, set }) {
           <h3 style={{ color: "#5eead4" }}>Food</h3>
           <Stepper label="Calories a day" value={s.calTarget} onChange={(v) => set({ calTarget: v })} step={50} min={800} max={6000} />
           <Stepper label="Protein a day, at least" value={s.proMin} onChange={(v) => set({ proMin: v })} step={5} min={0} max={400} suffix="g" />
-          <details class="cs-more">
-            <summary>Streak leeway</summary>
-            <p class="cs-note">How far off a week's average can be and still keep the streak.</p>
-            <Stepper label="Calories over by up to" value={Math.round(s.calMargin * 100)} onChange={(v) => set({ calMargin: (Number(v) || 0) / 100 })} step={1} min={0} max={50} suffix="%" />
-            <Stepper label="Protein under by up to" value={Math.round(s.proMargin * 100)} onChange={(v) => set({ proMargin: (Number(v) || 0) / 100 })} step={1} min={0} max={50} suffix="%" />
-          </details>
         </section>
       )}
       {t.training !== false && (
@@ -199,6 +193,7 @@ function Backup() {
   const [msg, setMsg] = useState(null);
   const [shown, setShown] = useState(null);
   const [paste, setPaste] = useState("");
+  const [fileName, setFileName] = useState("");
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
 
@@ -229,6 +224,7 @@ function Backup() {
   const onFile = (e) => {
     const f = e.target.files && e.target.files[0];
     if (!f) return;
+    setFileName(f.name);
     const r = new FileReader();
     r.onload = () => { setPaste(String(r.result || "")); setConfirm(false); };
     r.readAsText(f);
@@ -259,7 +255,12 @@ function Backup() {
           <h4 class="cs-subhead">Restore</h4>
       </Fragment>
       <textarea class="cs-textarea" rows={4} placeholder="Paste a backup here" value={paste} onInput={(e) => { setPaste(e.target.value); setConfirm(false); }} aria-label="Backup to restore" />
-      <label class="cs-file">or choose a backup file<input type="file" accept="application/json,.json,.txt" onChange={onFile} /></label>
+      <label class="cs-file">
+        <input type="file" accept="application/json,.json,.txt" onChange={onFile} />
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5" /></svg>
+        <span class="cs-file-name">{fileName || "Choose a backup file"}</span>
+        {fileName && <span class="cs-file-change">Change</span>}
+      </label>
       {parsed && parsed.error && <p class="cs-status cs-bad" role="status">{parsed.error}</p>}
       {parsed && parsed.ok && <p class="cs-status" role="status">Found {parsed.days} days and {parsed.workouts} workouts.</p>}
       <button type="button" class={confirm ? "cs-btn-danger" : "cs-btn-primary"} disabled={!parsed || !parsed.ok || busy} onClick={onRestore}>
