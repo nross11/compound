@@ -12,13 +12,19 @@
 // - Log: tags the steps and weight meters so theme.css can put them side by side
 // - Tab bar: Log/Train/Dashboard close Settings first (settings.js may ask
 //   before discarding unsaved changes)
+// - Dashboard: tags the streak cards so theme.css can put each icon top-right,
+//   level with the top of the number (separate mark, so it can be added to an
+//   app.js that already has the rest)
 import { readFileSync, writeFileSync } from "node:fs";
 
 const FILE = new URL("../app.js", import.meta.url);
 let src = readFileSync(FILE, "utf8");
 
 const MARK = "/*compound-room-patch*/";
-if (src.includes(MARK)) {
+const MARK2 = "/*compound-streak-patch*/";
+const hasRoom = src.includes(MARK);
+const hasStreak = src.includes(MARK2);
+if (hasRoom && hasStreak) {
   console.log("app.js already has the room patch.");
   process.exit(0);
 }
@@ -32,6 +38,7 @@ function replaceOnce(find, replace, label) {
   n++;
 }
 
+if (!hasRoom) {
 // Tab buttons close Settings before switching.
 replaceOnce(
   '(0,w.jsx)("button",{onClick:()=>r(b),className:`flex-1 py-3',
@@ -61,5 +68,15 @@ replaceOnce('__ct("steps")&&(0,w.jsxs)("div",{className:"min-w-0",children:[Na.s
 replaceOnce('__ct("weight")&&(0,w.jsxs)("div",{className:"min-w-0",children:[Na.weight==null', '__ct("weight")&&(0,w.jsxs)("div",{className:"cx-m-half cx-m-weight min-w-0",children:[Na.weight==null', "weight meter");
 
 src = MARK + src;
+}
+
+if (!hasStreak) {
+  replaceOnce(
+    'Gm=({icon:e,value:t,label:a,color:r,active:n})=>(0,w.jsxs)("div",{className:`rounded-xl p-2 border',
+    'Gm=({icon:e,value:t,label:a,color:r,active:n})=>(0,w.jsxs)("div",{className:`cx-streak rounded-xl p-2 border',
+    "streak card"
+  );
+  src = MARK2 + src;
+}
 writeFileSync(FILE, src);
 console.log(`Patched app.js (${n} replacements).`);
