@@ -264,6 +264,7 @@ html #compound-settings .cs-check { border-color: var(--cx-ghost); }
 html #compound-settings .cs-card { border-color: var(--cx-line); }
 html #compound-settings .cs-step { color: var(--cx-fg-2) !important; }
 html #compound-settings .cs-step:active { background: var(--cx-line-2) !important; }
+html #compound-settings .cs-file { background: var(--cx-card); border-color: var(--cx-line-2); }
 html #compound-settings .cs-textarea { background: var(--cx-raise); border-color: var(--cx-line-2); }
 
 /* ---------- Sign-in screen ---------- */
