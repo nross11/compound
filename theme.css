@@ -414,10 +414,16 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 #compound-train .ct-finish-ex { display: block; width: 100%; margin-top: 10px; padding: 10px 14px; border-radius: 16px; border: 3px solid var(--cx-fg) !important; color: var(--cx-fg) !important; font-family: var(--cx-display); font-weight: 900; font-size: 30px !important; line-height: 1; text-transform: uppercase; letter-spacing: .01em; text-align: center; }
 #compound-train .ct-finish-ex:active { background: var(--cx-fg) !important; color: var(--cx-bg) !important; }
 
-/* Name and tiles share the top row (tiles centred on the name), then the
-   "last" label and last sets run full width below with the same gap. */
-.ct-card-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; row-gap: 8px; margin-bottom: 10px; padding-top: 6px; }
-.ct-head-text { display: contents; }
-.ct-head-text .ct-card-title { grid-column: 1; grid-row: 1; padding: 0; }
-.ct-head-tiles { grid-column: 2; grid-row: 1; display: flex; gap: 6px; margin-block: -8px; }
-.ct-head-text .ct-meta, .ct-head-text .ct-last { grid-column: 1 / -1; margin: 0; }
+/* Name and tiles share the top row. */
+.ct-card-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.ct-card-head .ct-card-title { padding: 0; }
+.ct-head-tiles { flex: none; display: flex; gap: 6px; }
+/* "Last time" target block: label sits on its value; Best is its own corner. */
+.ct-target { background: var(--cx-raise); border-radius: 14px; padding: 10px 12px; margin-bottom: 10px; display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
+.ct-target-main { min-width: 0; }
+.ct-target-label { font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--cx-mute); }
+.ct-target-value { margin-top: 4px; font-family: var(--cx-display); font-weight: 900; font-size: 24px; line-height: 1; text-transform: uppercase; color: var(--cx-fg); font-variant-numeric: tabular-nums; }
+.ct-target-best { flex: none; text-align: right; }
+.ct-target-best .ct-target-label { color: var(--cx-amber); }
+.ct-target-best-value { margin-top: 4px; font-family: var(--cx-display); font-weight: 900; font-size: 18px; line-height: 1; color: var(--cx-amber); white-space: nowrap; }
+.ct-first { margin: -4px 0 10px; }

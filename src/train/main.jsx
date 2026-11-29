@@ -217,24 +217,31 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
   return (
     <section class={"ct-card" + (sets.length ? " ct-card-active" : "")}>
       <header class="ct-card-head">
-        <div class="ct-head-text">
-          <button class="ct-card-title" onClick={onHistory}>
-            <span>{name}</span>
-          </button>
-          <div class="ct-meta">
-            <span class="ct-meta-label">
-              {last ? "Last · " + agoDate(last.date) : "First time"}
-              {best && history.length > 1 && <b class="ct-best"> · Best {fmtSet(best)}</b>}
-            </span>
-          </div>
-          {last && <div class="ct-last">{fmtSets(last.sets)}</div>}
-        </div>
+        <button class="ct-card-title" onClick={onHistory}>
+          <span>{name}</span>
+        </button>
         <div class="ct-head-tiles">
           <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>{fmtRest(rest)}</button>
           <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄</button>
           <button class="ct-head-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
         </div>
       </header>
+      {last ? (
+        <div class="ct-target">
+          <div class="ct-target-main">
+            <div class="ct-target-label">Last time · {agoDate(last.date)}</div>
+            <div class="ct-target-value">{fmtSets(last.sets)}</div>
+          </div>
+          {best && history.length > 1 && (
+            <div class="ct-target-best">
+              <div class="ct-target-label">Best</div>
+              <div class="ct-target-best-value">{fmtSet(best).replace(/ lb$/, "")}</div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div class="ct-target-label ct-first">First time</div>
+      )}
       {restOpen && (
         <div class="ct-rest-row" role="group" aria-label={"Rest for " + name}>
           {REST_CHOICES.map((s) => <button key={s} class={rest === s ? "on" : ""} onClick={() => setRest(s)}>{fmtRest(s)}</button>)}
