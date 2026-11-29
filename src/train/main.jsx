@@ -480,7 +480,7 @@ function Session({ data, workout, onDone }) {
         </div>
         {notStarted && !sets.length && <button class="ct-btn ct-quiet" onClick={discard}>Discard</button>}
         {notStarted ? <button class="ct-btn ct-go" onClick={startClock}>▶ Start</button>
-          : live ? <button class="ct-btn ct-primary" onClick={() => setConfirmFinish(true)}>Finish</button>
+          : live ? <button class="ct-btn ct-primary ct-finish-top" onClick={() => setConfirmFinish(true)}>Finish</button>
           : <button class="ct-btn" onClick={() => setMenu({ session: true })}>⋯</button>}
       </div>
 

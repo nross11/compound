@@ -431,3 +431,6 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 /* Log-set check: same size and color, sharp square ends and corner. */
 .ct-log { display: grid; place-items: center; }
 .ct-log-ck { width: 24px; height: 24px; display: block; }
+
+/* Session Finish: solid orange tile, heavy display type (Nick picked option 1, 2026-11-29) */
+#compound-train .ct-finish-top { border-radius: 14px !important; padding: 9px 16px !important; font-family: var(--cx-display) !important; font-weight: 900 !important; font-size: 26px !important; line-height: 1 !important; text-transform: uppercase; letter-spacing: .01em; }
