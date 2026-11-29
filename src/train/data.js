@@ -110,10 +110,33 @@ export function fmtWeight(n) {
   return String(Math.round(n * 100) / 100);
 }
 
+// Reps first, the way you'd say it: "12 × 25 lb", "16 reps", "60s".
 export function fmtSet(s) {
   if (s.unit === "sec") return s.reps + "s";
   if (!s.weight) return s.reps + " reps";
-  return fmtWeight(s.weight) + "×" + s.reps;
+  return s.reps + " × " + fmtWeight(s.weight) + " lb";
+}
+
+// A whole session's sets for one exercise, compacted:
+//   4 identical sets      -> "12 × 25 lb ×4"
+//   same weight, reps drop -> "12, 10, 8 × 25 lb"
+//   weight changes        -> runs joined with " · ", e.g. "12 × 25 lb ×2 · 8, 6 × 30 lb"
+export function fmtSets(sets) {
+  const runs = [];
+  for (const s of sets || []) {
+    const key = s.unit === "sec" ? "sec" : s.weight ? "w" + s.weight : "bw";
+    const run = runs[runs.length - 1];
+    if (run && run.key === key) run.sets.push(s); else runs.push({ key, sets: [s] });
+  }
+  return runs.map(({ key, sets: rs }) => {
+    const reps = rs.map((s) => s.reps);
+    const same = reps.every((r) => r === reps[0]);
+    const times = same && rs.length > 1 ? " ×" + rs.length : "";
+    const list = same ? String(reps[0]) : reps.join(", ");
+    if (key === "sec") return same ? reps[0] + "s" + times : reps.map((r) => r + "s").join(", ");
+    if (key === "bw") return list + " reps" + times;
+    return list + " × " + fmtWeight(rs[0].weight) + " lb" + times;
+  }).join(" · ");
 }
 
 export function fmtDuration(ms) {

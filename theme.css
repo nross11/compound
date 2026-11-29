@@ -373,3 +373,22 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
   /* the small unit / calorie boxes on Foods need a little more room at 16px */
   input.w-16 { width: 5.5rem; }
 }
+
+/* ---------- Train: Done, hold timer, picker groups ---------- */
+.ct-done-btn { color: var(--cx-fg) !important; }
+.ct-done-row { width: 100%; display: flex; align-items: center; gap: 10px; background: var(--cx-card) !important; border-radius: 20px; padding: 12px 14px !important; text-align: left; opacity: .85; }
+.ct-done-row .ct-ck { font-style: normal; flex: none; width: 24px; height: 24px; border-radius: 50%; background: var(--cx-orange); color: var(--cx-orange-ink); display: grid; place-items: center; font-weight: 900; font-size: 13px; }
+.ct-done-row span { flex: 1; min-width: 0; font-family: var(--cx-display); font-weight: 900; font-size: 19px; line-height: 1; text-transform: uppercase; color: var(--cx-fg); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ct-done-row em { font-style: normal; font-size: 13px; color: var(--cx-dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ct-hold-go { width: 48px; flex: none; border-radius: 14px; background: var(--cx-amber) !important; color: #1F1400 !important; font-size: 18px !important; }
+.ct-hold { background: var(--cx-amber); color: #1F1400; border-radius: 18px; padding: 12px 14px 14px; text-align: center; display: flex; flex-direction: column; gap: 6px; }
+.ct-hold-over { background: var(--cx-orange); color: var(--cx-orange-ink); }
+.ct-hold small { font-size: 11px; font-weight: 800; letter-spacing: .08em; text-transform: uppercase; }
+.ct-hold b { font-family: var(--cx-display); font-weight: 900; font-size: 64px; line-height: .9; font-variant-numeric: tabular-nums; }
+.ct-hold-bar { height: 6px; border-radius: 99px; background: rgba(0, 0, 0, .15); overflow: hidden; }
+.ct-hold-bar i { display: block; height: 100%; background: currentColor; transition: width 1s linear; }
+.ct-hold-btns { display: flex; gap: 8px; justify-content: center; }
+#compound-train .ct-hold-btns button { color: inherit; border-radius: 999px; padding: 8px 14px; font-weight: 700; font-size: 14px; background: rgba(0, 0, 0, .12); }
+#compound-train .ct-hold-btns .ct-hold-stop { background: #1F1400; color: var(--cx-amber); font-weight: 800; }
+#compound-train .ct-hold-over .ct-hold-stop { color: var(--cx-orange); }
+.ct-list .ct-group { position: sticky; top: 0; z-index: 1; background: var(--ct-bg); padding: 12px 4px 4px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; color: var(--cx-orange); }
