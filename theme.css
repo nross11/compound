@@ -403,3 +403,11 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 #compound-train .ct-rest-row button { border: 1px solid var(--cx-line-2); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; color: var(--cx-fg-2); font-variant-numeric: tabular-nums; }
 #compound-train .ct-rest-row button.on { background: var(--cx-orange); border-color: var(--cx-orange); color: var(--cx-orange-ink); font-weight: 800; }
 .ct-last { margin: -2px 0 8px; font-size: 13.5px; font-weight: 700; color: var(--cx-fg); font-variant-numeric: tabular-nums; }
+
+/* Card header: name, rest chip, icon-only swap and options */
+.ct-card-head { gap: 6px; }
+#compound-train .ct-head-icon { flex: none; width: 34px; height: 34px; border-radius: 50%; background: var(--cx-raise) !important; color: var(--cx-fg) !important; font-size: 17px !important; font-weight: 700; display: grid; place-items: center; }
+#compound-train .ct-head-icon:active { background: var(--cx-line-2) !important; }
+#compound-train .ct-card-head .ct-rest-chip { height: 34px; padding: 0 10px; }
+/* Finish an exercise: its own full-width row, clearly apart from ✓ (log a set) */
+#compound-train .ct-finish-ex { display: block; width: 100%; margin-top: 10px; padding: 10px 12px; border-radius: 14px; border: 1px dashed var(--cx-line-2) !important; color: var(--cx-fg-2) !important; font-size: 13.5px !important; font-weight: 700; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

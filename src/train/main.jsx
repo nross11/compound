@@ -220,16 +220,15 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
         <button class="ct-card-title" onClick={onHistory}>
           <span>{name}</span>
         </button>
-        {sets.length > 0 && onDoneToggle && <button class="ct-swap ct-done-btn" onClick={onDoneToggle} aria-label={"Mark " + name + " done"}>Done</button>}
-        <button class="ct-swap" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>{sets.length ? "⇄" : "⇄ Swap"}</button>
-        <button class="ct-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
+        <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>⏱ {fmtRest(rest)}</button>
+        <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄</button>
+        <button class="ct-head-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
       </header>
       <div class="ct-meta">
         <span class="ct-meta-label">
           {last ? "Last · " + agoDate(last.date) : "First time"}
           {best && history.length > 1 && <b class="ct-best"> · Best {fmtSet(best)}</b>}
         </span>
-        <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>⏱ {fmtRest(rest)}</button>
       </div>
       {last && <div class="ct-last">{fmtSets(last.sets)}</div>}
       {restOpen && (
@@ -258,6 +257,9 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
           {timed && <button class="ct-hold-go" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶</button>}
           <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}>✓</button>
         </div>
+      )}
+      {!hold && sets.length > 0 && onDoneToggle && (
+        <button class="ct-finish-ex" onClick={onDoneToggle}>Done with this exercise</button>
       )}
       {editing && (
         <EditSet set={editing} timed={timed} onClose={() => setEditing(null)} workoutId={workout.id} />
