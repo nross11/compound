@@ -2,7 +2,7 @@
 // Compound Settings screen.
 // - window.__ct(name): is a tracker on? (app.js uses it to hide things)
 // - window.__ctCols(area, fallback): column count for the Log stats / Dashboard tiles
-// - window.__compoundOpenSettings(): opens Settings (tab bar button in app.js)
+// - window.__compoundOpenSettings() / __compoundCloseSettings(): the Settings tab (tab bar in app.js)
 // Settings live in the log's `settings` object, next to the app's own goals.
 import { h, render, Fragment } from "preact";
 import { useState, useMemo } from "preact/hooks";
@@ -283,7 +283,7 @@ function clean(s) {
   return out;
 }
 
-function Settings({ onClose }) {
+function Settings() {
   const log = readLog();
   const [t, setT] = useState(trackersOf(log && log.settings));
   const [s, setS] = useState(initialSettings(log, APP_DEFAULTS));
@@ -292,15 +292,15 @@ function Settings({ onClose }) {
   const email = signedInEmail();
   const none = !TRACKERS.some((x) => t[x.id] !== false);
   const set = (p) => { setS(Object.assign({}, s, p)); setDirty(true); };
+  unsaved = dirty && !saving;
   const save = async () => {
     setSaving(true);
     await saveSettings(Object.assign(clean(s), { trackers: t }), { tab: t.training === false && activeTab() === "Train" ? "Log" : undefined });
   };
   return (
-    <div class="cs-screen" role="dialog" aria-label="Settings">
+    <div class="cs-screen" role="region" aria-label="Settings">
       <header class="cs-head">
-        <h2>Settings</h2>
-        <button type="button" class="cs-close" onClick={onClose} aria-label="Close settings">✕</button>
+        <h1 class="cs-title">Settings</h1>
       </header>
       <div class="cs-body">
         <h3 class="cs-section">What you track</h3>
@@ -341,9 +341,26 @@ function mountHost() {
   document.documentElement.classList.add("cs-open");
   return host;
 }
+// Settings is a tab: the tab bar stays visible and the Settings button lights
+// up while it's open (theme.css, html.cs-open). Tapping another tab closes it.
+let isOpen = false;
+let unsaved = false;
 function close() {
   if (host) render(null, host);
+  isOpen = false;
+  unsaved = false;
   document.documentElement.classList.remove("cs-open");
 }
 
-window.__compoundOpenSettings = () => render(<Settings onClose={close} />, mountHost());
+window.__compoundOpenSettings = () => {
+  if (isOpen) return;
+  isOpen = true;
+  render(<Settings />, mountHost());
+};
+// Called by the other tab buttons. Returns false to stay on Settings.
+window.__compoundCloseSettings = () => {
+  if (!isOpen) return true;
+  if (unsaved && !window.confirm("Discard your unsaved Settings changes?")) return false;
+  close();
+  return true;
+};

@@ -68,10 +68,10 @@ body { font-family: var(--cx-text); }
 
 /* ---------- Big screen titles ---------- */
 .cx-title {
-  margin: 4px 0 18px;
+  margin: 6px 0 14px;
   font-family: var(--cx-display);
   font-weight: 900;
-  font-size: 56px;
+  font-size: 44px;
   line-height: .9;
   letter-spacing: -.005em;
   text-transform: uppercase;
@@ -80,8 +80,34 @@ body { font-family: var(--cx-text); }
 }
 .cx-title-dash { margin-top: 6px; }
 
+/* ---------- Log: the day is the title ---------- */
+.cx-dayrow { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0 14px; }
+.cx-daynav { display: flex; align-items: center; gap: 2px; min-width: 0; margin-left: -8px; }
+.cx-daynav > button { flex: none; }
+.cx-day {
+  margin: 0;
+  font-family: var(--cx-display);
+  font-weight: 900;
+  font-size: 44px;
+  line-height: .9;
+  text-transform: uppercase;
+  letter-spacing: -.005em;
+  color: var(--cx-fg);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+.cx-dayside { display: flex; align-items: center; gap: 10px; flex: none; }
+
 /* ---------- Log: meters ---------- */
-.cx-meters { grid-template-columns: 1fr !important; gap: 16px !important; }
+.cx-meters { grid-template-columns: 1fr 1fr !important; gap: 16px !important; }
+.cx-meters > div { grid-column: 1 / -1; }
+/* steps and weight share one row (full width if only one is tracked) */
+.cx-meters > .cx-m-half { grid-column: auto; }
+.cx-meters:not(:has(.cx-m-steps)) > .cx-m-weight,
+.cx-meters:not(:has(.cx-m-weight)) > .cx-m-steps { grid-column: 1 / -1; }
+.cx-meters > .cx-m-half > div:nth-child(1) { font-size: 32px !important; }
 .cx-meters > div {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -269,7 +295,36 @@ html #compound-settings .cs-textarea { background: var(--cx-raise); border-color
 
 /* ---------- Sign-in screen ---------- */
 #hl-signin { background: var(--cx-bg) !important; color: var(--cx-fg) !important; font-family: var(--cx-text) !important; }
+/* Google's button frame is a light page inside a dark one. When the two
+   color schemes differ the browser paints an opaque white backing behind the
+   frame, so match the frame to Google's page. */
+#hl-gbtn, #hl-gbtn iframe { color-scheme: light; background: transparent; }
+
+/* ---------- Settings is a tab ---------- */
+/* sits under the floating tab bar, which stays usable */
+html #compound-settings .cs-screen { z-index: 30; }
+html #compound-settings .cs-head { border: 0; padding: calc(env(safe-area-inset-top, 0px) + 6px) 16px 0; min-height: 0; }
+html #compound-settings .cs-title {
+  margin: 6px 0 4px;
+  font-family: var(--cx-display);
+  font-weight: 900;
+  font-size: 44px;
+  line-height: .9;
+  text-transform: uppercase;
+  letter-spacing: -.005em;
+  color: var(--cx-fg);
+}
+html #compound-settings .cs-body { padding: 4px 16px calc(var(--cx-dock-h) + 24px); }
+html #compound-settings .cs-foot { border-top: 0; background: var(--cx-bg); padding: 10px 16px calc(var(--cx-dock-h) + 6px); }
+html.cs-open .cx-tabs > button.cx-on { background: transparent; color: var(--cx-mute) !important; }
+html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-orange); color: var(--cx-orange-ink) !important; }
 
 @media (prefers-reduced-motion: reduce) {
   .cx-app * { transition: none !important; }
 }
+
+/* ---------- Dashboard: streak cards, icon top-right ---------- */
+.cx-streak { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 4px; }
+.cx-streak > svg { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; margin-top: 3px; }
+.cx-streak > div:nth-of-type(1) { grid-column: 1; grid-row: 1; margin-top: 0 !important; }
+.cx-streak > div:nth-of-type(2) { grid-column: 1 / -1; grid-row: 2; }
