@@ -263,6 +263,16 @@ html #compound-train .cx-title { margin: 0 0 4px; }
 .ct-dots i.on { background: var(--cx-orange); }
 .ct-summary h2 { font-family: var(--cx-display); font-weight: 900; font-size: 40px; text-transform: uppercase; line-height: .9; }
 .ct-sheet { border-radius: 24px 24px 0 0; }
+
+/* Sheets sit above the tab bar, which steps aside while one is open, and
+   fit the part of the screen the iPhone keyboard leaves visible. */
+.ct-sheet-wrap { z-index: 60; inset: auto 0 auto 0; top: var(--ct-vvtop, 0px); height: var(--ct-vvh, 100%); }
+.ct-sheet { max-height: calc(var(--ct-vvh, 100vh) * .88); padding-bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+html.ct-sheet-open .cx-tabs, html.ct-sheet-open .ct-type, html.ct-sheet-open .ct-rest { visibility: hidden; }
+/* Exercise picker: fixed height so filtering doesn't make it jump; only the list scrolls. */
+.ct-sheet-tall .ct-sheet { height: calc(var(--ct-vvh, 100vh) * .88); display: flex; flex-direction: column; overflow: hidden; }
+.ct-sheet-tall .ct-sheet-body { flex: 1; min-height: 0; padding-bottom: 0; }
+.ct-sheet-tall .ct-list, .ct-sheet-tall .ct-create-form { flex: 1; min-height: 0; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .ct-chips button.on { color: var(--cx-orange-ink) !important; }
 .ct-toast { background: var(--cx-bone); color: var(--cx-bg); }
 

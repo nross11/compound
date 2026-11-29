@@ -32,9 +32,24 @@ function save(mutate) {
   write(mutate);
 }
 
-function Sheet({ title, onClose, children }) {
+// While any sheet is open, the app's floating tab bar steps aside so it
+// can't cover the sheet's buttons.
+let openSheets = 0;
+function useSheetOpen() {
+  useEffect(() => {
+    openSheets++;
+    document.documentElement.classList.add("ct-sheet-open");
+    return () => {
+      openSheets = Math.max(0, openSheets - 1);
+      if (!openSheets) document.documentElement.classList.remove("ct-sheet-open");
+    };
+  }, []);
+}
+
+function Sheet({ title, onClose, children, tall }) {
+  useSheetOpen();
   return (
-    <div class="ct-sheet-wrap" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div class={"ct-sheet-wrap" + (tall ? " ct-sheet-tall" : "")} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class="ct-sheet" role="dialog" aria-label={title}>
         <div class="ct-sheet-head">
           <span>{title}</span>
@@ -118,8 +133,9 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
   const last = history[0];
   const best = bestSet(history);
 
-  // Prefill: same set number last time, else the last set done now, else last time's last set.
-  const suggestion = (last && last.sets[sets.length]) || sets[sets.length - 1] || (last && last.sets[last.sets.length - 1]) || null;
+  // Prefill: the set just done in this session (so a bump in weight or reps
+  // carries forward), else the same set number last time, else last time's last set.
+  const suggestion = sets[sets.length - 1] || (last && (last.sets[sets.length] || last.sets[last.sets.length - 1])) || null;
   const [weight, setWeight] = useState(suggestion ? suggestion.weight : 0);
   const [reps, setReps] = useState(suggestion ? suggestion.reps : timed ? 30 : 10);
   const [editing, setEditing] = useState(null);
@@ -127,7 +143,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
   useEffect(() => {
     if (sets.length !== lastCount.current) {
       lastCount.current = sets.length;
-      const next = (last && last.sets[sets.length]) || sets[sets.length - 1];
+      const next = sets[sets.length - 1] || (last && last.sets[sets.length]);
       if (next) { setWeight(next.weight); setReps(next.reps); }
     }
   }, [sets.length]);
@@ -233,7 +249,7 @@ function ExercisePicker({ data, title, exclude, prefer, onPick, onClose }) {
     onPick(name);
   };
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} tall>
       <div class="ct-sheet-body">
         <input class="ct-search" placeholder="Search or type a new name" value={q} onInput={(e) => setQ(e.target.value)} autoFocus />
         {!creating && (
@@ -614,6 +630,38 @@ function Train() {
   }
   return <Home data={data} onOpen={(id) => setView({ session: id })} onStart={start} />;
 }
+
+// ---------- iPhone keyboard fixes ----------
+// Sheets follow the part of the screen the keyboard leaves visible, so a
+// search box or button never ends up behind the keyboard.
+function trackViewport() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const root = document.documentElement;
+  let lastH = vv.height;
+  const update = () => {
+    root.style.setProperty("--ct-vvh", vv.height + "px");
+    root.style.setProperty("--ct-vvtop", vv.offsetTop + "px");
+    // Keyboard just closed: iOS can leave fixed bars (tab bar, type box)
+    // stranded mid-page until the next scroll. A 1px nudge puts them back.
+    if (vv.height > lastH + 80) nudge();
+    lastH = vv.height;
+  };
+  vv.addEventListener("resize", update);
+  vv.addEventListener("scroll", update);
+  update();
+}
+function nudge() {
+  requestAnimationFrame(() => {
+    const y = window.scrollY;
+    window.scrollTo(window.scrollX, y + 1);
+    window.scrollTo(window.scrollX, y);
+  });
+}
+trackViewport();
+document.addEventListener("focusout", (e) => {
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) setTimeout(nudge, 120);
+});
 
 // ---------- mounting into the app's Train tab ----------
 
