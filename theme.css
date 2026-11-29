@@ -348,3 +348,18 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 .cx-app .cx-streak.cx-lvlup::before { content: ""; position: absolute; z-index: 2; top: -10%; bottom: -10%; left: -60%; width: 50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .75), transparent); transform: skewX(-18deg); animation: cx-lvlup 1.1s ease-out .35s 1 both; pointer-events: none; }
 @keyframes cx-lvlup { from { left: -60%; } to { left: 130%; } }
 @media (prefers-reduced-motion: reduce) { .cx-app .cx-streak.cx-lvlup::before { display: none; } }
+
+/* iPhone Safari zooms the page in when you tap a text box whose font is
+   smaller than 16px. Keep every typing field at 16px or more on iOS so
+   tapping one never zooms; pinch zoom still works. Bigger fields (like the
+   26px Train steppers) keep their size. */
+@supports (-webkit-touch-callout: none) {
+  input.text-sm, input.text-xs, textarea.text-sm, textarea.text-xs,
+  select.text-sm, select.text-xs, textarea, select,
+  html #compound-settings .cs-textarea,
+  .cmp-row input, .ct-type input, .cs-step-field input {
+    font-size: 16px !important;
+  }
+  /* the small unit / calorie boxes on Foods need a little more room at 16px */
+  input.w-16 { width: 5.5rem; }
+}
