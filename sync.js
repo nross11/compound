@@ -16,11 +16,16 @@
   function lsSet(k, v) { try { localStorage.setItem(k, v); return true; } catch (e) { return false; } }
   function lsDel(k) { try { localStorage.removeItem(k); } catch (e) {} }
 
+  // meta.items maps each item path to [server version, hash of its JSON] as
+  // of the last sync, so a save only sends the items that changed.
+  function freshMeta() { return { format: 2, rev: 0, items: {}, dirty: false, email: null }; }
   function readMeta() {
-    try { return Object.assign({ version: 0, dirty: false, email: null }, JSON.parse(lsGet(META) || "{}")); }
-    catch (e) { return { version: 0, dirty: false, email: null }; }
+    try { return Object.assign(freshMeta(), JSON.parse(lsGet(META) || "{}")); }
+    catch (e) { return freshMeta(); }
   }
   var meta = readMeta();
+  // A device last synced by the old whole-record code starts over from the server.
+  if (meta.format !== 2) meta = Object.assign(freshMeta(), { email: meta.email, dirty: meta.dirty, legacy: true });
   function saveMeta() { lsSet(META, JSON.stringify(meta)); }
 
   function api(path, opts) {
@@ -61,45 +66,130 @@
     pill.style.display = "block";
   }
 
+  // ---------- splitting the log into items ----------
+  // Must match splitLog/assembleLog in worker.js.
+  var SPLIT_FIELDS = ["days", "workouts"];
+  function splitLog(log) {
+    var items = {};
+    Object.keys(log || {}).forEach(function (field) {
+      var v = log[field];
+      if (SPLIT_FIELDS.indexOf(field) >= 0 && v && typeof v === "object" && !Array.isArray(v)) {
+        Object.keys(v).forEach(function (id) { items[field + "/" + id] = JSON.stringify(v[id]); });
+      } else {
+        items[field] = JSON.stringify(v);
+      }
+    });
+    return items;
+  }
+  function setItem(log, path, value) {
+    var slash = path.indexOf("/");
+    if (slash > 0) {
+      var field = path.slice(0, slash), id = path.slice(slash + 1);
+      if (!log[field] || typeof log[field] !== "object") log[field] = {};
+      if (value === null) delete log[field][id]; else log[field][id] = JSON.parse(value);
+    } else if (value === null) delete log[path];
+    else log[path] = JSON.parse(value);
+  }
+  function hash(str) {
+    var h = 0x811c9dc5;
+    for (var i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 16777619); }
+    return (h >>> 0).toString(36) + "." + str.length;
+  }
+  function remember(path, version, value) {
+    if (value === null) delete meta.items[path]; else meta.items[path] = [version, hash(value)];
+  }
+  function itemsUrl(extra) { return "/api/items?key=" + encodeURIComponent(KEY) + (extra || ""); }
+  function blank() { var log = {}; SPLIT_FIELDS.forEach(function (f) { log[f] = {}; }); return log; }
+
+  // Take the server's copy of items this device also changed. The device's
+  // whole log is kept in the local backup first.
+  var backedUp = false;
+  function takeServer(log, list) {
+    if (!list.length) return false;
+    if (!backedUp) { backupLocal(lsGet(KEY)); backedUp = true; }
+    list.forEach(function (it) { setItem(log, it.path, it.value); remember(it.path, it.version, it.value); });
+    meta.conflict = true;
+    return true;
+  }
+
+  var appLoaded = false;
+  function reloadIfRunning() { if (appLoaded) location.reload(); }
+
   // ---------- pushing local changes ----------
   var pushTimer = null;
   var pushing = null;
   var signedOut = false;
+  var CHUNK = 200;
 
   function schedulePush() {
     clearTimeout(pushTimer);
     pushTimer = setTimeout(push, PUSH_DELAY);
   }
 
+  function changedItems(log) {
+    var items = splitLog(log), changes = [];
+    Object.keys(items).forEach(function (path) {
+      var m = meta.items[path];
+      if (!m || m[1] !== hash(items[path])) changes.push({ path: path, value: items[path], baseVersion: m ? m[0] : 0 });
+    });
+    Object.keys(meta.items).forEach(function (path) {
+      if (!(path in items)) changes.push({ path: path, value: null, baseVersion: meta.items[path][0] });
+    });
+    return changes;
+  }
+
+  function handleFailure(r) {
+    if (r.status === 401) {
+      signedOut = true;
+      status("Signed out. Tap to sign in and sync", function () { location.reload(); });
+    } else if (r.status === 413) {
+      status("Log too large to sync. Saved on this device only");
+    } else {
+      status("Couldn't sync. Will retry");
+    }
+  }
+
   function push() {
     clearTimeout(pushTimer);
     if (pushing) { return pushing.then(function () { if (meta.dirty) return push(); }); }
     if (!meta.dirty || signedOut) return Promise.resolve();
-    var value = lsGet(KEY);
-    if (value == null) return Promise.resolve();
-    var base = meta.version;
-    pushing = api("/api/data?key=" + encodeURIComponent(KEY), { method: "PUT", body: { value: value, baseVersion: base } })
-      .then(function (r) {
-        if (r.status === 200) {
-          meta.version = r.data.version;
-          // Only clear dirty if nothing changed while we were uploading.
-          if (lsGet(KEY) === value) meta.dirty = false;
-          saveMeta();
-          status(null);
-        } else if (r.status === 409) {
-          // Another device saved newer data first. Keep ours as a backup, take theirs.
-          backupLocal(value);
-          adoptServer(r.data);
-          meta.conflict = true; saveMeta();
-          location.reload();
-        } else if (r.status === 401) {
-          signedOut = true;
-          status("Signed out. Tap to sign in and sync", function () { location.reload(); });
-        } else if (r.status === 413) {
-          status("Log too large to sync. Saved on this device only");
-        } else {
-          status("Couldn't sync. Will retry");
+    var raw = lsGet(KEY);
+    var log; try { log = JSON.parse(raw); } catch (e) { log = null; }
+    if (!log) return Promise.resolve();
+    var changes = changedItems(log);
+    if (!changes.length) { meta.dirty = false; saveMeta(); return Promise.resolve(); }
+
+    var gotConflicts = false, needPull = false, failed = false;
+    function sendChunk(i) {
+      if (i >= changes.length) return Promise.resolve();
+      var chunk = changes.slice(i, i + CHUNK);
+      return api(itemsUrl(), { method: "POST", body: { changes: chunk } }).then(function (r) {
+        if (r.status !== 200) { failed = true; handleFailure(r); return; }
+        var byPath = {};
+        chunk.forEach(function (c) { byPath[c.path] = c; });
+        r.data.saved.forEach(function (s) { remember(s.path, s.version, byPath[s.path].value); });
+        if (takeServer(log, r.data.conflicts)) gotConflicts = true;
+        // Someone else saved in between: fetch their changes afterwards.
+        if (r.data.rev !== meta.rev + 1) needPull = true; else meta.rev = r.data.rev;
+        saveMeta();
+        return sendChunk(i + CHUNK);
+      });
+    }
+
+    pushing = sendChunk(0)
+      .then(function () {
+        if (failed) return;
+        if (gotConflicts) {
+          lsSet(KEY, JSON.stringify(log));
+          meta.dirty = false; saveMeta();
+          reloadIfRunning();
+          return;
         }
+        // Only clear dirty if nothing changed while we were uploading.
+        if (lsGet(KEY) === raw) meta.dirty = false;
+        saveMeta();
+        status(null);
+        if (needPull) return pull().then(function (changed) { if (changed) reloadIfRunning(); });
       })
       .catch(function () { status("Offline. Changes saved on this device"); })
       .then(function () {
@@ -110,11 +200,29 @@
     return pushing;
   }
 
-  function adoptServer(server) {
-    if (server.value != null) lsSet(KEY, server.value);
-    meta.version = server.version || 0;
-    meta.dirty = false;
-    saveMeta();
+  // Fetch items other devices changed since the last sync and fold them into
+  // this device's log. Resolves true if the log changed.
+  function pull() {
+    return api(itemsUrl("&since=" + meta.rev)).then(function (r) {
+      if (r.status !== 200) { handleFailure(r); return false; }
+      if (!r.data.items.length) { meta.rev = r.data.rev; saveMeta(); return false; }
+      var log; try { log = JSON.parse(lsGet(KEY) || "null"); } catch (e) { log = null; }
+      log = log || blank();
+      var local = splitLog(log), changed = false, clashes = [];
+      r.data.items.forEach(function (it) {
+        var mine = local.hasOwnProperty(it.path) ? local[it.path] : null;
+        var m = meta.items[it.path];
+        var editedHere = m ? mine === null || hash(mine) !== m[1] : mine !== null;
+        if (mine === it.value) { remember(it.path, it.version, it.value); return; }
+        if (editedHere && meta.dirty) { clashes.push(it); return; }
+        setItem(log, it.path, it.value); remember(it.path, it.version, it.value); changed = true;
+      });
+      if (takeServer(log, clashes)) changed = true;
+      meta.rev = r.data.rev;
+      if (changed) lsSet(KEY, JSON.stringify(log));
+      saveMeta();
+      return changed;
+    });
   }
 
   // ---------- shared store ----------
@@ -172,26 +280,30 @@
 
   // ---------- first sync on load ----------
   function reconcile() {
-    return api("/api/data?key=" + encodeURIComponent(KEY)).then(function (r) {
-      if (r.status !== 200) throw new Error("data " + r.status);
-      var server = r.data;
-      var local = lsGet(KEY);
-      if (server.value == null) {
-        // Nothing on the server yet: this device's log becomes the synced copy.
-        meta.version = 0;
-        if (local != null) { meta.dirty = true; saveMeta(); return push(); }
-        saveMeta();
-        return;
-      }
-      if (server.version === meta.version) {
-        if (meta.dirty) return push();
-        return;
-      }
-      // The server has a different copy. If this device has changes the server
-      // never saw (or was never synced), keep a backup before replacing it.
-      if (local != null && local !== server.value && (meta.dirty || meta.version === 0)) backupLocal(local);
-      adoptServer(server);
-    });
+    if (meta.legacy || !meta.rev) {
+      // First sync with per-item saving: the server's copy is the truth.
+      return api(itemsUrl("&since=0")).then(function (r) {
+        if (r.status !== 200) throw new Error("items " + r.status);
+        var local = lsGet(KEY);
+        meta.items = {}; meta.rev = r.data.rev;
+        if (!r.data.items.length) {
+          // Nothing on the server yet: this device's log becomes the synced copy.
+          delete meta.legacy;
+          meta.dirty = local != null; saveMeta();
+          return push();
+        }
+        var log = blank();
+        r.data.items.forEach(function (it) { setItem(log, it.path, it.value); remember(it.path, it.version, it.value); });
+        var value = JSON.stringify(log);
+        // Unsent changes from before are kept in the local backup, not merged.
+        if (local != null && meta.dirty && local !== value) backupLocal(local);
+        lsSet(KEY, value);
+        delete meta.legacy;
+        meta.dirty = false; saveMeta();
+      });
+    }
+    if (meta.dirty) return push();
+    return pull();
   }
 
   // When the app comes back to the foreground, pick up changes from other devices.
@@ -200,14 +312,9 @@
     if (checking || signedOut || document.visibilityState !== "visible") return;
     if (meta.dirty) { push(); return; }
     checking = true;
-    api("/api/data?meta=1&key=" + encodeURIComponent(KEY)).then(function (r) {
-      if (r.status === 401) { signedOut = true; status("Signed out. Tap to sign in and sync", function () { location.reload(); }); return; }
-      if (r.status === 200 && r.data.version > meta.version && !meta.dirty) {
-        return api("/api/data?key=" + encodeURIComponent(KEY)).then(function (full) {
-          if (full.status === 200 && !meta.dirty) { adoptServer(full.data); location.reload(); }
-        });
-      }
-      if (r.status === 200) status(null);
+    pull().then(function (changed) {
+      if (changed && !meta.dirty) reloadIfRunning();
+      else if (!signedOut) status(null);
     }).catch(function () {}).then(function () { checking = false; });
   }
 
@@ -279,6 +386,7 @@
 
   // ---------- boot ----------
   function loadApp() {
+    appLoaded = true;
     var s = document.createElement("script");
     s.src = "app.js";
     document.body.appendChild(s);
@@ -304,7 +412,7 @@
       if (meta.email && user.email && meta.email !== user.email) {
         backupLocal(lsGet(KEY));
         ["foodlog:v5", "foodlog:v4", "foodlog:v3", "foodlog:v2"].forEach(lsDel);
-        meta.version = 0; meta.dirty = false;
+        meta = Object.assign(freshMeta(), { email: meta.email });
       }
       meta.email = user.email; saveMeta();
       return reconcile();

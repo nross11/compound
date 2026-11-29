@@ -78,9 +78,93 @@ async function handleApi(request, env, url) {
     return json({ email: user.email, name: user.name });
   }
 
+  if (pathname === "/api/items") {
+    const key = url.searchParams.get("key") || "foodlog:v5";
+    if (!DATA_KEYS.has(key)) return json({ error: "bad_key" }, 400);
+    await ensureItems(env, user.id, key);
+
+    if (method === "GET") {
+      // Everything changed after `since` (0 = the whole log). Deleted items
+      // are only sent to devices that already had them.
+      const since = Math.max(0, Number.parseInt(url.searchParams.get("since") || "0", 10) || 0);
+      const state = await env.DB.prepare("SELECT rev FROM user_items_state WHERE user_id = ? AND key = ?").bind(user.id, key).first();
+      const rows = await env.DB.prepare(
+        "SELECT path, value, version FROM user_items WHERE user_id = ? AND key = ? AND rev > ?" + (since === 0 ? " AND value IS NOT NULL" : "")
+      ).bind(user.id, key, since).all();
+      return json({ rev: state?.rev ?? 0, items: rows.results.map(itemOut) });
+    }
+
+    if (method === "POST") {
+      const body = await request.json().catch(() => null);
+      const changes = body && body.changes;
+      if (!Array.isArray(changes) || changes.length === 0 || changes.length > MAX_CHANGES) return json({ error: "bad_request" }, 400);
+      const seen = new Set();
+      for (const c of changes) {
+        if (!c || typeof c.path !== "string" || !validPath(c.path) || seen.has(c.path) || !Number.isInteger(c.baseVersion) || c.baseVersion < 0) {
+          return json({ error: "bad_request" }, 400);
+        }
+        seen.add(c.path);
+        if (c.value !== null) {
+          if (typeof c.value !== "string") return json({ error: "bad_request" }, 400);
+          if (new TextEncoder().encode(c.value).length > MAX_ITEM_BYTES) return json({ error: "too_large", path: c.path }, 413);
+          try { JSON.parse(c.value); } catch { return json({ error: "not_json" }, 400); }
+        }
+      }
+      const count = await env.DB.prepare("SELECT count(*) AS n FROM user_items WHERE user_id = ? AND key = ?").bind(user.id, key).first();
+      if (count.n + changes.length > MAX_ITEMS) return json({ error: "too_large" }, 413);
+
+      // One transaction: bump the change counter, then write each item only if
+      // nobody else changed it since this device last saw it.
+      const now = Date.now();
+      const REV = "(SELECT rev FROM user_items_state WHERE user_id = ? AND key = ?)";
+      const stmts = [env.DB.prepare("UPDATE user_items_state SET rev = rev + 1 WHERE user_id = ? AND key = ?").bind(user.id, key)];
+      for (const c of changes) {
+        if (c.baseVersion === 0) {
+          // New item. A deleted item with the same path can be brought back.
+          stmts.push(env.DB.prepare(
+            `INSERT INTO user_items (user_id, key, path, value, version, rev, updated_at) VALUES (?, ?, ?, ?, 1, ${REV}, ?) ` +
+            `ON CONFLICT(user_id, key, path) DO UPDATE SET value = excluded.value, version = user_items.version + 1, rev = excluded.rev, updated_at = excluded.updated_at ` +
+            `WHERE user_items.value IS NULL`
+          ).bind(user.id, key, c.path, c.value, user.id, key, now));
+        } else {
+          stmts.push(env.DB.prepare(
+            `UPDATE user_items SET value = ?, version = version + 1, rev = ${REV}, updated_at = ? WHERE user_id = ? AND key = ? AND path = ? AND version = ?`
+          ).bind(c.value, user.id, key, now, user.id, key, c.path, c.baseVersion));
+        }
+      }
+      const results = await env.DB.batch(stmts);
+      const okPaths = [], failed = [];
+      changes.forEach((c, i) => (results[i + 1].meta.changes === 1 ? okPaths : failed).push(c.path));
+
+      const state = await env.DB.prepare("SELECT rev FROM user_items_state WHERE user_id = ? AND key = ?").bind(user.id, key).first();
+      const saved = await selectItems(env, user.id, key, okPaths);
+      // For clashes, hand back the server's copy so the device can take it.
+      const conflicts = await selectItems(env, user.id, key, failed);
+      // An item the server has never had reads as deleted.
+      const missing = failed.filter((p) => !conflicts.some((r) => r.path === p));
+      return json({
+        rev: state.rev,
+        saved: saved.map((r) => ({ path: r.path, version: r.version })),
+        conflicts: conflicts.map(itemOut).concat(missing.map((p) => ({ path: p, value: null, version: 0 }))),
+      });
+    }
+  }
+
   if (pathname === "/api/data") {
     const key = url.searchParams.get("key") || "foodlog:v5";
     if (!DATA_KEYS.has(key)) return json({ error: "bad_key" }, 400);
+    const migrated = await env.DB.prepare("SELECT rev FROM user_items_state WHERE user_id = ? AND key = ?").bind(user.id, key).first();
+
+    if (migrated) {
+      // This log is stored per item now. An app copy from before the change
+      // (an old open tab) still calls here: give it the whole log, rebuilt,
+      // and refuse its whole-record saves so it reloads into the new code.
+      const fakeVersion = LEGACY_VERSION_BASE + migrated.rev;
+      if (method === "GET" && url.searchParams.get("meta") === "1") return json({ version: fakeVersion, updatedAt: null });
+      const value = await assembleLog(env, user.id, key);
+      if (method === "GET") return json({ value, version: fakeVersion, updatedAt: null });
+      if (method === "PUT") return json({ error: "conflict", value, version: fakeVersion, updatedAt: null }, 409);
+    }
 
     if (method === "GET" && url.searchParams.get("meta") === "1") {
       const row = await env.DB.prepare(
@@ -126,6 +210,91 @@ async function handleApi(request, env, url) {
   }
 
   return json({ error: "not_found" }, 404);
+}
+
+// ---- per-item storage ----
+// The log is one JSON object. "days" and "workouts" are split one entry per
+// item; every other top-level field is one item. Splitting and joining must
+// match splitLog/joinLog in sync.js.
+const SPLIT_FIELDS = ["days", "workouts"];
+const MAX_ITEM_BYTES = 200_000;
+const MAX_ITEMS = 50_000;
+const MAX_CHANGES = 500;
+const LEGACY_VERSION_BASE = 1_000_000;
+
+function validPath(p) {
+  return /^(days|workouts)\/[A-Za-z0-9_.:-]{1,80}$/.test(p) || /^[A-Za-z][A-Za-z0-9_]{0,40}$/.test(p);
+}
+
+function splitLog(log) {
+  const items = new Map();
+  for (const [field, v] of Object.entries(log || {})) {
+    if (SPLIT_FIELDS.includes(field) && v && typeof v === "object" && !Array.isArray(v)) {
+      for (const [id, entry] of Object.entries(v)) items.set(field + "/" + id, JSON.stringify(entry));
+    } else {
+      items.set(field, JSON.stringify(v));
+    }
+  }
+  return items;
+}
+
+function itemOut(r) {
+  return { path: r.path, value: r.value, version: r.version };
+}
+
+async function selectItems(env, userId, key, paths) {
+  const out = [];
+  for (let i = 0; i < paths.length; i += 90) {
+    const chunk = paths.slice(i, i + 90);
+    const rows = await env.DB.prepare(
+      `SELECT path, value, version FROM user_items WHERE user_id = ? AND key = ? AND path IN (${chunk.map(() => "?").join(",")})`
+    ).bind(userId, key, ...chunk).all();
+    out.push(...rows.results);
+  }
+  return out;
+}
+
+async function assembleLog(env, userId, key) {
+  const rows = await env.DB.prepare(
+    "SELECT path, value FROM user_items WHERE user_id = ? AND key = ? AND value IS NOT NULL ORDER BY path"
+  ).bind(userId, key).all();
+  const log = {};
+  for (const f of SPLIT_FIELDS) log[f] = {};
+  for (const r of rows.results) {
+    const slash = r.path.indexOf("/");
+    if (slash > 0) log[r.path.slice(0, slash)][r.path.slice(slash + 1)] = JSON.parse(r.value);
+    else log[r.path] = JSON.parse(r.value);
+  }
+  return JSON.stringify(log);
+}
+
+// First time a user reaches the per-item API, split their old whole record
+// into items. The old row is copied to user_data_backup and left in place,
+// untouched, so the change can be undone (scripts/items-rollback.mjs).
+async function ensureItems(env, userId, key) {
+  const state = await env.DB.prepare("SELECT rev FROM user_items_state WHERE user_id = ? AND key = ?").bind(userId, key).first();
+  if (state) return;
+  const old = await env.DB.prepare("SELECT value, version FROM user_data WHERE user_id = ? AND key = ?").bind(userId, key).first();
+  const now = Date.now();
+  const stmts = [];
+  if (old) {
+    stmts.push(env.DB.prepare(
+      "INSERT INTO user_data_backup (user_id, key, value, version, backed_up_at, note) " +
+      "SELECT user_id, key, value, version, ?, 'before per-item split' FROM user_data u WHERE user_id = ? AND key = ? " +
+      "AND NOT EXISTS (SELECT 1 FROM user_data_backup b WHERE b.user_id = u.user_id AND b.key = u.key AND b.version = u.version AND b.note = 'before per-item split')"
+    ).bind(now, userId, key));
+    for (const [path, value] of splitLog(JSON.parse(old.value))) {
+      stmts.push(env.DB.prepare(
+        "INSERT INTO user_items (user_id, key, path, value, version, rev, updated_at) VALUES (?, ?, ?, ?, 1, 1, ?) ON CONFLICT DO NOTHING"
+      ).bind(userId, key, path, value, now));
+    }
+  }
+  // Claimed last, so nobody sees the log as split until every item is in.
+  // Each step is safe to repeat if two first requests race.
+  stmts.push(env.DB.prepare(
+    "INSERT INTO user_items_state (user_id, key, rev, migrated_from_version, migrated_at) VALUES (?, ?, 1, ?, ?) ON CONFLICT DO NOTHING"
+  ).bind(userId, key, old ? old.version : null, now));
+  for (let i = 0; i < stmts.length; i += 400) await env.DB.batch(stmts.slice(i, i + 400));
 }
 
 // ---- Claude fallback for food entries ----
