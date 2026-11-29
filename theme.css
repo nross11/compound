@@ -328,3 +328,23 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 .cx-streak > svg { grid-column: 2; grid-row: 1; justify-self: end; align-self: start; margin-top: 3px; }
 .cx-streak > div:nth-of-type(1) { grid-column: 1; grid-row: 1; margin-top: 0 !important; }
 .cx-streak > div:nth-of-type(2) { grid-column: 1 / -1; grid-row: 2; }
+
+/* ---------- Dashboard: streak cards heat up by tier ----------
+   Tiers come from scripts/patch-tiers.mjs: t1 = 1+ weeks, t2 = 4+, t3 = 12+,
+   t4 = 26+, t5 = 52+. --c is the card's own color. The card's color rises
+   into it; at 26 weeks it is fully lit with dark ink; at 52 it gets a second
+   ring and a fixed glint. cx-lvlup plays one shine when a card reaches a new
+   tier (skipped with Reduce Motion). */
+.cx-app .cx-streak { position: relative; overflow: hidden; isolation: isolate; }
+.cx-app .cx-streak > * { position: relative; z-index: 1; }
+.cx-app .cx-streak.cx-t2 { border-color: color-mix(in srgb, var(--c) 45%, var(--cx-line-2)); background-image: linear-gradient(to top, color-mix(in srgb, var(--c) 12%, var(--cx-card)), var(--cx-card) 75%); }
+.cx-app .cx-streak.cx-t3 { border-color: color-mix(in srgb, var(--c) 80%, var(--cx-line-2)); background-image: linear-gradient(to top, color-mix(in srgb, var(--c) 30%, var(--cx-card)), var(--cx-card) 85%); box-shadow: 0 0 14px -2px color-mix(in srgb, var(--c) 45%, transparent); }
+.cx-app .cx-streak.cx-t4, .cx-app .cx-streak.cx-t5 { border-color: var(--c); background-image: linear-gradient(165deg, color-mix(in srgb, var(--c) 88%, white), var(--c) 45%, color-mix(in srgb, var(--c) 72%, black)); box-shadow: 0 0 18px -2px color-mix(in srgb, var(--c) 55%, transparent); }
+.cx-app .cx-streak.cx-t4 > svg, .cx-app .cx-streak.cx-t5 > svg,
+.cx-app .cx-streak.cx-t4 > div:nth-of-type(1) > span:first-child, .cx-app .cx-streak.cx-t5 > div:nth-of-type(1) > span:first-child { color: var(--cx-orange-ink) !important; }
+.cx-app .cx-streak.cx-t4 .text-slate-500, .cx-app .cx-streak.cx-t5 .text-slate-500 { color: color-mix(in srgb, var(--cx-orange-ink) 78%, var(--c)) !important; }
+.cx-app .cx-streak.cx-t5 { outline: 1.5px solid var(--c); outline-offset: 3px; }
+.cx-app .cx-streak.cx-t5::after { content: ""; position: absolute; inset: 0; z-index: 0; border-radius: inherit; background: linear-gradient(115deg, transparent 32%, rgba(255, 255, 255, .55) 44%, rgba(255, 255, 255, 0) 54%); pointer-events: none; }
+.cx-app .cx-streak.cx-lvlup::before { content: ""; position: absolute; z-index: 2; top: -10%; bottom: -10%; left: -60%; width: 50%; background: linear-gradient(100deg, transparent, rgba(255, 255, 255, .75), transparent); transform: skewX(-18deg); animation: cx-lvlup 1.1s ease-out .35s 1 both; pointer-events: none; }
+@keyframes cx-lvlup { from { left: -60%; } to { left: 130%; } }
+@media (prefers-reduced-motion: reduce) { .cx-app .cx-streak.cx-lvlup::before { display: none; } }
