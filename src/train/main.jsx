@@ -266,7 +266,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
           {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
           <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
           {timed && <button class="ct-hold-go" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶</button>}
-          <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.5 12.5l5 5L19.5 7" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
+          <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
         </div>
       )}
       {!hold && sets.length > 0 && onDoneToggle && (
