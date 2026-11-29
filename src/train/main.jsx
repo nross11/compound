@@ -5,8 +5,10 @@ import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import {
   MUSCLES, read, write, uid, todayIso, niceDate, sortedWorkouts, openWorkout, exerciseInfo, isTimed,
   workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
-  weekStart, pref, setPref,
+  weekStart, pref, setPref, agoDate, restFor, fmtRest,
 } from "./data.js";
+
+const REST_CHOICES = [20, 30, 45, 60, 90, 120, 150, 180];
 
 // ---------- small pieces ----------
 
@@ -170,6 +172,9 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
   const [reps, setReps] = useState(suggestion ? suggestion.reps : timed ? 30 : 10);
   const [editing, setEditing] = useState(null);
   const [hold, setHold] = useState(null);
+  const [restOpen, setRestOpen] = useState(false);
+  const rest = restFor(data, name);
+  const setRest = (secs) => { save((d) => { const e = d.exercises.find((x) => x.name === name); if (e) e.rest = secs; }); setRestOpen(false); };
   useEffect(() => () => keepAwake(false), []);
   const lastCount = useRef(sets.length);
   useEffect(() => {
@@ -219,11 +224,19 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
         <button class="ct-swap" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>{sets.length ? "⇄" : "⇄ Swap"}</button>
         <button class="ct-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
       </header>
-      <div class="ct-last">
-        {info.muscle && <span class="ct-tag">{info.muscle}</span>}{" "}
-        {last ? <Fragment>Last · {niceDate(last.date)}: {fmtSets(last.sets)}</Fragment> : <span class="ct-dim">First time</span>}
-        {best && history.length > 1 && <span class="ct-best"> · Best {fmtSet(best)}</span>}
+      <div class="ct-meta">
+        <span class="ct-meta-label">
+          {last ? "Last · " + agoDate(last.date) : "First time"}
+          {best && history.length > 1 && <b class="ct-best"> · Best {fmtSet(best)}</b>}
+        </span>
+        <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>⏱ {fmtRest(rest)}</button>
       </div>
+      {last && <div class="ct-last">{fmtSets(last.sets)}</div>}
+      {restOpen && (
+        <div class="ct-rest-row" role="group" aria-label={"Rest for " + name}>
+          {REST_CHOICES.map((s) => <button key={s} class={rest === s ? "on" : ""} onClick={() => setRest(s)}>{fmtRest(s)}</button>)}
+        </div>
+      )}
       {sets.length > 0 && (
         <ol class="ct-sets">
           {sets.map((s, i) => (
@@ -408,7 +421,7 @@ function Session({ data, workout, onDone }) {
 
   const onLogged = (set, isPr) => {
     if (!workout.start) startClock();
-    const secs = pref("restSec", 90);
+    const secs = restFor(read(), set.exercise);
     if (live && secs > 0) setRest({ until: Date.now() + secs * 1000, total: secs });
     if (isPr) flash("New best for " + set.exercise);
   };
@@ -615,7 +628,7 @@ function Home({ data, onOpen, onStart }) {
         <span>Recent workouts</span>
         <span>
           <button class="ct-link" onClick={() => setExList(true)}>Exercises</button>
-          <button class="ct-link" onClick={() => setRestOpen(true)}>Rest {pref("restSec", 90)}s</button>
+          <button class="ct-link" onClick={() => setRestOpen(true)}>Default rest {fmtRest(pref("restSec", 90))}</button>
         </span>
       </div>
       <ul class="ct-recent">
@@ -637,7 +650,7 @@ function Home({ data, onOpen, onStart }) {
       {exList && <ExercisePicker data={data} title="Exercises" onClose={() => setExList(false)} onPick={(n) => { setExList(false); setHistoryFor(n); }} />}
       {historyFor && <ExerciseHistory data={read()} name={historyFor} onClose={() => setHistoryFor(null)} />}
       {restOpen && (
-        <Sheet title="Rest between sets" onClose={() => setRestOpen(false)}>
+        <Sheet title="Default rest between sets" onClose={() => setRestOpen(false)}>
           <div class="ct-sheet-body">
             <div class="ct-chips">
               {[0, 60, 90, 120, 150, 180].map((s) => (

@@ -118,9 +118,9 @@ export function fmtSet(s) {
 }
 
 // A whole session's sets for one exercise, compacted:
-//   4 identical sets      -> "12 × 25 lb ×4"
+//   4 identical sets      -> "4 sets of 12 × 25 lb"
 //   same weight, reps drop -> "12, 10, 8 × 25 lb"
-//   weight changes        -> runs joined with " · ", e.g. "12 × 25 lb ×2 · 8, 6 × 30 lb"
+//   weight changes        -> runs joined with " · ", e.g. "2 sets of 12 × 25 lb · 8, 6 × 30 lb"
 export function fmtSets(sets) {
   const runs = [];
   for (const s of sets || []) {
@@ -131,11 +131,11 @@ export function fmtSets(sets) {
   return runs.map(({ key, sets: rs }) => {
     const reps = rs.map((s) => s.reps);
     const same = reps.every((r) => r === reps[0]);
-    const times = same && rs.length > 1 ? " ×" + rs.length : "";
+    const times = same && rs.length > 1 ? rs.length + " sets of " : "";
     const list = same ? String(reps[0]) : reps.join(", ");
-    if (key === "sec") return same ? reps[0] + "s" + times : reps.map((r) => r + "s").join(", ");
-    if (key === "bw") return list + " reps" + times;
-    return list + " × " + fmtWeight(rs[0].weight) + " lb" + times;
+    if (key === "sec") return same ? times + reps[0] + "s" : reps.map((r) => r + "s").join(", ");
+    if (key === "bw") return times + list + " reps";
+    return times + list + " × " + fmtWeight(rs[0].weight) + " lb";
   }).join(" · ");
 }
 
@@ -159,4 +159,28 @@ export function pref(key, fallback) {
 }
 export function setPref(key, value) {
   try { localStorage.setItem("compound:" + key, JSON.stringify(value)); } catch (e) {}
+}
+
+// "today", "yesterday", "6 days ago", then "Nov 3" after two weeks.
+export function agoDate(iso) {
+  if (!iso) return "";
+  const [y, m, d] = iso.split("-").map(Number);
+  const [ty, tm, td] = todayIso().split("-").map(Number);
+  const days = Math.round((Date.UTC(ty, tm - 1, td) - Date.UTC(y, m - 1, d)) / 86400000);
+  if (days <= 0) return "today";
+  if (days === 1) return "yesterday";
+  if (days < 14) return days + " days ago";
+  return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+// Rest between sets for one exercise: its own setting, else the default.
+export function restFor(data, name) {
+  const r = exerciseInfo(data, name).rest;
+  return typeof r === "number" ? r : pref("restSec", 90);
+}
+
+export function fmtRest(secs) {
+  if (!secs) return "Off";
+  if (secs < 60) return secs + "s";
+  return Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
 }

@@ -392,3 +392,14 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 #compound-train .ct-hold-btns .ct-hold-stop { background: #1F1400; color: var(--cx-amber); font-weight: 800; }
 #compound-train .ct-hold-over .ct-hold-stop { color: var(--cx-orange); }
 .ct-list .ct-group { position: sticky; top: 0; z-index: 1; background: var(--ct-bg); padding: 12px 4px 4px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; color: var(--cx-orange); }
+
+/* ---------- Train: "last time" label row + per-exercise rest chip ---------- */
+.ct-meta { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 6px; }
+.ct-meta-label { min-width: 0; font-size: 10.5px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--cx-mute); }
+.ct-meta-label .ct-best { font-weight: 700; color: var(--cx-amber); }
+#compound-train .ct-rest-chip { flex: none; border: 1px solid var(--cx-line-2); border-radius: 999px; padding: 2px 9px; font-size: 11.5px; font-weight: 700; color: var(--cx-fg-2); font-variant-numeric: tabular-nums; }
+#compound-train .ct-rest-chip.on { background: var(--cx-amber); border-color: var(--cx-amber); color: #1F1400; }
+.ct-rest-row { display: flex; flex-wrap: wrap; gap: 5px; margin: 0 0 10px; }
+#compound-train .ct-rest-row button { border: 1px solid var(--cx-line-2); border-radius: 999px; padding: 4px 10px; font-size: 12.5px; font-weight: 600; color: var(--cx-fg-2); font-variant-numeric: tabular-nums; }
+#compound-train .ct-rest-row button.on { background: var(--cx-orange); border-color: var(--cx-orange); color: var(--cx-orange-ink); font-weight: 800; }
+.ct-last { margin: -2px 0 8px; font-size: 13.5px; font-weight: 700; color: var(--cx-fg); font-variant-numeric: tabular-nums; }
