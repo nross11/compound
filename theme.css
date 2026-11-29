@@ -427,3 +427,7 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 .ct-target-best .ct-target-label { color: var(--cx-amber); }
 .ct-target-best-value { margin-top: 4px; font-family: var(--cx-display); font-weight: 900; font-size: 18px; line-height: 1; color: var(--cx-amber); white-space: nowrap; }
 .ct-first { margin: -4px 0 10px; }
+
+/* Log-set check: same size and color, sharp square ends and corner. */
+.ct-log { display: grid; place-items: center; }
+.ct-log-ck { width: 24px; height: 24px; display: block; }
