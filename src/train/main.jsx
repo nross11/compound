@@ -217,20 +217,24 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
   return (
     <section class={"ct-card" + (sets.length ? " ct-card-active" : "")}>
       <header class="ct-card-head">
-        <button class="ct-card-title" onClick={onHistory}>
-          <span>{name}</span>
-        </button>
-        <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>{fmtRest(rest)}</button>
-        <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄</button>
-        <button class="ct-head-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
+        <div class="ct-head-text">
+          <button class="ct-card-title" onClick={onHistory}>
+            <span>{name}</span>
+          </button>
+          <div class="ct-meta">
+            <span class="ct-meta-label">
+              {last ? "Last · " + agoDate(last.date) : "First time"}
+              {best && history.length > 1 && <b class="ct-best"> · Best {fmtSet(best)}</b>}
+            </span>
+          </div>
+          {last && <div class="ct-last">{fmtSets(last.sets)}</div>}
+        </div>
+        <div class="ct-head-tiles">
+          <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>{fmtRest(rest)}</button>
+          <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄</button>
+          <button class="ct-head-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
+        </div>
       </header>
-      <div class="ct-meta">
-        <span class="ct-meta-label">
-          {last ? "Last · " + agoDate(last.date) : "First time"}
-          {best && history.length > 1 && <b class="ct-best"> · Best {fmtSet(best)}</b>}
-        </span>
-      </div>
-      {last && <div class="ct-last">{fmtSets(last.sets)}</div>}
       {restOpen && (
         <div class="ct-rest-row" role="group" aria-label={"Rest for " + name}>
           {REST_CHOICES.map((s) => <button key={s} class={rest === s ? "on" : ""} onClick={() => setRest(s)}>{fmtRest(s)}</button>)}
