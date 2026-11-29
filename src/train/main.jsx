@@ -220,7 +220,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
         <button class="ct-card-title" onClick={onHistory}>
           <span>{name}</span>
         </button>
-        <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>⏱ {fmtRest(rest)}</button>
+        <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>{fmtRest(rest)}</button>
         <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄</button>
         <button class="ct-head-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
       </header>
@@ -259,7 +259,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
         </div>
       )}
       {!hold && sets.length > 0 && onDoneToggle && (
-        <button class="ct-finish-ex" onClick={onDoneToggle}>Done with this exercise</button>
+        <button class="ct-finish-ex" onClick={onDoneToggle} aria-label={"Done with " + name + " (collapse)"}>Done</button>
       )}
       {editing && (
         <EditSet set={editing} timed={timed} onClose={() => setEditing(null)} workoutId={workout.id} />
