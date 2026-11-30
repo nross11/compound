@@ -434,3 +434,12 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 
 /* Session Finish: solid orange tile, heavy display type (Nick picked option 1, 2026-11-29) */
 #compound-train .ct-finish-top { border-radius: 14px !important; padding: 9px 16px !important; font-family: var(--cx-display) !important; font-weight: 900 !important; font-size: 26px !important; line-height: 1 !important; text-transform: uppercase; letter-spacing: .01em; }
+
+/* Session header + card spacing, option 1 (Nick, 2026-11-30): back and Finish level with the title; even card padding and gaps */
+#compound-train .ct-session-head { align-items: flex-start; padding: 14px 16px 4px 8px; }
+#compound-train .ct-back { margin-top: 3px; }
+#compound-train .ct-finish-top { margin-top: -1px; }
+#compound-train .ct-cards { padding-top: 12px; }
+#compound-train .ct-card { padding: 16px; }
+#compound-train .ct-card-head { margin-bottom: 12px; }
+#compound-train .ct-target { margin-bottom: 12px; }
