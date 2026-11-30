@@ -28,6 +28,12 @@ async function handleApi(request, env, url) {
   const { pathname } = url;
   const method = request.method;
 
+  // The iPhone Shortcut posts steps with its own key, not the sign-in
+  // cookie, so it is the one call that doesn't come from our page.
+  if (pathname === "/api/steps/push" && method === "POST") {
+    return pushSteps(request, env);
+  }
+
   // Every state-changing call must come from our own page.
   if (method !== "GET" && method !== "HEAD") {
     const origin = request.headers.get("Origin");
@@ -148,6 +154,46 @@ async function handleApi(request, env, url) {
         conflicts: conflicts.map(itemOut).concat(missing.map((p) => ({ path: p, value: null, version: 0 }))),
       });
     }
+  }
+
+  if (pathname === "/api/steps/key") {
+    await ensureStepsTables(env);
+    if (method === "GET") {
+      const row = await env.DB.prepare(
+        "SELECT created_at, last_used_at FROM sync_tokens WHERE user_id = ? ORDER BY created_at DESC LIMIT 1"
+      ).bind(user.id).first();
+      const last = await env.DB.prepare(
+        "SELECT date, steps, updated_at FROM synced_steps WHERE user_id = ? ORDER BY updated_at DESC, date DESC LIMIT 1"
+      ).bind(user.id).first();
+      return json({
+        hasKey: Boolean(row), createdAt: row?.created_at ?? null, lastUsedAt: row?.last_used_at ?? null,
+        last: last ? { date: last.date, steps: last.steps, at: last.updated_at } : null,
+        pushUrl: url.origin + "/api/steps/push",
+      });
+    }
+    if (method === "POST") {
+      // A new key replaces the old one, so a lost phone can be cut off.
+      const token = "cs_" + randomToken();
+      const now = Date.now();
+      await env.DB.batch([
+        env.DB.prepare("DELETE FROM sync_tokens WHERE user_id = ?").bind(user.id),
+        env.DB.prepare("INSERT INTO sync_tokens (token_hash, user_id, created_at) VALUES (?, ?, ?)").bind(await sha256(token), user.id, now),
+      ]);
+      return json({ key: token, createdAt: now, pushUrl: url.origin + "/api/steps/push" });
+    }
+    if (method === "DELETE") {
+      await env.DB.prepare("DELETE FROM sync_tokens WHERE user_id = ?").bind(user.id).run();
+      return json({ ok: true });
+    }
+  }
+
+  if (pathname === "/api/steps" && method === "GET") {
+    await ensureStepsTables(env);
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(url.searchParams.get("since") || "") ? url.searchParams.get("since") : "0000-00-00";
+    const { results } = await env.DB.prepare(
+      "SELECT date, steps, updated_at FROM synced_steps WHERE user_id = ? AND date >= ? ORDER BY date LIMIT 400"
+    ).bind(user.id, since).all();
+    return json({ days: results.map((r) => ({ date: r.date, steps: r.steps, updatedAt: r.updated_at })) });
   }
 
   if (pathname === "/api/data") {
@@ -295,6 +341,91 @@ async function ensureItems(env, userId, key) {
     "INSERT INTO user_items_state (user_id, key, rev, migrated_from_version, migrated_at) VALUES (?, ?, 1, ?, ?) ON CONFLICT DO NOTHING"
   ).bind(userId, key, old ? old.version : null, now));
   for (let i = 0; i < stmts.length; i += 400) await env.DB.batch(stmts.slice(i, i + 400));
+}
+
+// ---- iPhone steps (Shortcut) ----
+// The Shortcut sends {"date": "2026-11-27", "today": 8423, "yesterday": 11204}
+// ("yesterday" optional), or {"date": ..., "steps": ...}, with the header
+// "Authorization: Bearer <key>".
+// Counts go into their own table; the app copies them into the log when it
+// next opens, so this never races the log's version check.
+
+let stepsTablesReady = false;
+async function ensureStepsTables(env) {
+  if (stepsTablesReady) return;
+  await env.DB.batch([
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS sync_tokens (token_hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, created_at INTEGER NOT NULL, last_used_at INTEGER)"),
+    env.DB.prepare("CREATE INDEX IF NOT EXISTS sync_tokens_user ON sync_tokens(user_id)"),
+    env.DB.prepare("CREATE TABLE IF NOT EXISTS synced_steps (user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, date TEXT NOT NULL, steps INTEGER NOT NULL, updated_at INTEGER NOT NULL, PRIMARY KEY (user_id, date))"),
+  ]);
+  stepsTablesReady = true;
+}
+
+// Shortcuts may send numbers as text, with commas or decimals ("8,423.0").
+function parseSteps(v) {
+  if (v == null || v === "") return null;
+  const n = typeof v === "number" ? v : Number(String(v).replace(/[,\s]/g, ""));
+  if (!Number.isFinite(n) || n < 0 || n >= 200000) return NaN;
+  return Math.round(n);
+}
+
+function localDate(timeZone, offsetDays = 0) {
+  const d = new Date(Date.now() + offsetDays * 86400000);
+  try {
+    return new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(d);
+  } catch {
+    return d.toISOString().slice(0, 10);
+  }
+}
+
+async function pushSteps(request, env) {
+  const auth = request.headers.get("Authorization") || "";
+  const token = /^Bearer\s+(\S+)$/i.exec(auth)?.[1];
+  if (!token) return json({ error: "missing_key", message: "Add the header Authorization: Bearer <your key>." }, 401);
+  await ensureStepsTables(env);
+  const owner = await env.DB.prepare("SELECT user_id FROM sync_tokens WHERE token_hash = ?").bind(await sha256(token)).first();
+  if (!owner) return json({ error: "bad_key", message: "That key isn't valid. Make a new one in Compound Settings." }, 401);
+
+  const raw = await request.text();
+  if (raw.length > 4000) return json({ error: "too_large" }, 413);
+  let body;
+  try { body = JSON.parse(raw || "{}"); } catch { return json({ error: "not_json", message: "Send the body as JSON." }, 400); }
+  if (!body || typeof body !== "object") return json({ error: "bad_request" }, 400);
+
+  // "today" means today where the phone is. Cloudflare's guess at the
+  // caller's time zone is used unless the Shortcut sends a "timezone".
+  const tz = typeof body.timezone === "string" ? body.timezone : (request.cf && request.cf.timezone) || "UTC";
+  // The Shortcut should send the phone's own date ("date": "2026-11-27");
+  // then "today" and "yesterday" count from it. Without it we fall back to
+  // Cloudflare's guess at the caller's time zone, which a VPN can throw off.
+  const anchor = typeof body.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(body.date) ? body.date : null;
+  const dayBefore = (d) => new Date(Date.parse(d + "T12:00:00Z") - 86400000).toISOString().slice(0, 10);
+  const items = [];
+  if (body.steps != null) items.push([body.date, body.steps]);
+  if (body.today != null) items.push([anchor || "today", body.today]);
+  if (body.yesterday != null) items.push([anchor ? dayBefore(anchor) : "yesterday", body.yesterday]);
+  if (!items.length) return json({ error: "no_steps", message: 'Send {"today": <steps>}.' }, 400);
+
+  const earliest = localDate(tz, -7), latest = localDate(tz, 1);
+  const rows = [];
+  for (const [d, s] of items) {
+    const date = d == null || d === "today" ? localDate(tz) : d === "yesterday" ? localDate(tz, -1) : String(d);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date < earliest || date > latest) {
+      return json({ error: "bad_date", message: "Dates must be YYYY-MM-DD and within the last week." }, 400);
+    }
+    const steps = parseSteps(s);
+    if (Number.isNaN(steps)) return json({ error: "bad_steps", message: "That step count looks off." }, 400);
+    if (steps) rows.push({ date, steps }); // 0 or empty: nothing to record yet
+  }
+
+  const now = Date.now();
+  const stmts = rows.map((r) => env.DB.prepare(
+    "INSERT INTO synced_steps (user_id, date, steps, updated_at) VALUES (?, ?, ?, ?) " +
+    "ON CONFLICT(user_id, date) DO UPDATE SET steps = excluded.steps, updated_at = excluded.updated_at WHERE steps != excluded.steps"
+  ).bind(owner.user_id, r.date, r.steps, now));
+  stmts.push(env.DB.prepare("UPDATE sync_tokens SET last_used_at = ? WHERE token_hash = ?").bind(now, await sha256(token)));
+  await env.DB.batch(stmts);
+  return json({ ok: true, saved: rows });
 }
 
 // ---- Claude fallback for food entries ----

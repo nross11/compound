@@ -5,7 +5,7 @@
 // - window.__compoundOpenSettings() / __compoundCloseSettings(): the Settings tab (tab bar in app.js)
 // Settings live in the log's `settings` object, next to the app's own goals.
 import { h, render, Fragment } from "preact";
-import { useState, useMemo } from "preact/hooks";
+import { useState, useMemo, useEffect } from "preact/hooks";
 
 const KEY = "foodlog:v5";
 const LOCAL_BACKUP = "healthlog:local-backup";
@@ -271,6 +271,82 @@ function Backup() {
   );
 }
 
+// ---------- iPhone steps ----------
+
+function when(ms) {
+  if (!ms) return null;
+  const d = new Date(ms);
+  const today = new Date().toDateString() === d.toDateString();
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return today ? "today at " + t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " at " + t;
+}
+
+function dayName(ymd) {
+  const d = new Date(ymd + "T12:00:00");
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  const diff = Math.round((t - d) / 86400000);
+  return diff === 0 ? "today" : diff === 1 ? "yesterday" : d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+function StepsSync() {
+  const [info, setInfo] = useState(null);
+  const [key, setKey] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+
+  const call = (method) => fetch("/api/steps/key", { method, credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+  const load = () => call("GET").then(setInfo).catch(() => setInfo({ error: true }));
+  useEffect(() => { load(); }, []);
+
+  const makeKey = async () => {
+    setBusy(true); setMsg(null); setConfirmOff(false);
+    try { const r = await call("POST"); setKey(r.key); await load(); }
+    catch (e) { setMsg("Couldn't make a key. Check your connection and try again."); }
+    setBusy(false);
+  };
+  const turnOff = async () => {
+    if (!confirmOff) { setConfirmOff(true); return; }
+    setBusy(true);
+    try { await call("DELETE"); setKey(null); setConfirmOff(false); setMsg("Turned off. The Shortcut's key no longer works."); await load(); }
+    catch (e) { setMsg("Couldn't turn it off. Try again."); }
+    setBusy(false);
+  };
+  const copy = async (text, what) => setMsg((await copyText(text)) ? what + " copied." : "Couldn't copy. Select it and copy by hand.");
+
+  if (!info) return <div class="cs-card"><p class="cs-note">Loading…</p></div>;
+  if (info.error) return <div class="cs-card"><p class="cs-note">Steps sync needs a connection. Try again when you're online.</p></div>;
+  return (
+    <div class="cs-card cs-backup">
+      <p class="cs-note">An iPhone Shortcut can read your steps from Apple Health and send them here. It uses its own key, which you can turn off at any time.</p>
+      {info.hasKey && !key && (
+        <p class="cs-status" role="status">
+          {info.last ? <Fragment>Last sync {when(info.last.at)}: <b>{info.last.steps.toLocaleString()}</b> steps for {dayName(info.last.date)}.</Fragment>
+            : info.lastUsedAt ? <Fragment>Last sync {when(info.lastUsedAt)}.</Fragment> : "Key made, but the Shortcut hasn't sent anything yet."}
+        </p>
+      )}
+      {key && (
+        <Fragment>
+          <p class="cs-note"><b>Your key.</b> It's shown only once. Paste it into the Shortcut, and don't share it.</p>
+          <textarea class="cs-textarea" readOnly rows={2} value={key} onFocus={(e) => e.target.select()} aria-label="Steps sync key" />
+          <div class="cs-btn-row">
+            <button type="button" class="cs-btn-secondary" onClick={() => copy(key, "Key")}>Copy key</button>
+            <button type="button" class="cs-btn-secondary" onClick={() => copy(info.pushUrl, "Address")}>Copy address</button>
+          </div>
+          <p class="cs-note">Address: {info.pushUrl}</p>
+        </Fragment>
+      )}
+      {msg && <p class="cs-status" role="status">{msg}</p>}
+      <div class="cs-btn-row">
+        <button type="button" class="cs-btn-secondary" disabled={busy} onClick={makeKey}>{info.hasKey ? "Make a new key" : "Set up steps sync"}</button>
+        {info.hasKey && <button type="button" class={confirmOff ? "cs-btn-danger" : "cs-btn-secondary"} disabled={busy} onClick={turnOff}>{confirmOff ? "Tap again to turn off" : "Turn off"}</button>}
+      </div>
+      {info.hasKey && !key && <p class="cs-note">A new key replaces the old one. Paste it into the Shortcut afterwards.</p>}
+    </div>
+  );
+}
+
 // ---------- Settings screen ----------
 
 function initialSettings(log, defaults) {
@@ -310,6 +386,13 @@ function Settings() {
 
         <h3 class="cs-section">Targets</h3>
         <Targets t={t} s={s} set={set} />
+
+        {t.steps !== false && (
+          <Fragment>
+            <h3 class="cs-section">iPhone steps</h3>
+            <StepsSync />
+          </Fragment>
+        )}
 
         <h3 class="cs-section">Backup</h3>
         <Backup />
