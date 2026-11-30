@@ -4,9 +4,11 @@ import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import {
   MUSCLES, read, write, uid, todayIso, niceDate, sortedWorkouts, openWorkout, exerciseInfo, isTimed,
-  workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtDuration,
-  weekStart, pref, setPref,
+  workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
+  weekStart, pref, setPref, agoDate, restFor, fmtRest,
 } from "./data.js";
+
+const REST_CHOICES = [20, 30, 45, 60, 90, 120, 150, 180];
 
 // ---------- small pieces ----------
 
@@ -32,9 +34,24 @@ function save(mutate) {
   write(mutate);
 }
 
-function Sheet({ title, onClose, children }) {
+// While any sheet is open, the app's floating tab bar steps aside so it
+// can't cover the sheet's buttons.
+let openSheets = 0;
+function useSheetOpen() {
+  useEffect(() => {
+    openSheets++;
+    document.documentElement.classList.add("ct-sheet-open");
+    return () => {
+      openSheets = Math.max(0, openSheets - 1);
+      if (!openSheets) document.documentElement.classList.remove("ct-sheet-open");
+    };
+  }, []);
+}
+
+function Sheet({ title, onClose, children, tall }) {
+  useSheetOpen();
   return (
-    <div class="ct-sheet-wrap" onClick={(e) => e.target === e.currentTarget && onClose()}>
+    <div class={"ct-sheet-wrap" + (tall ? " ct-sheet-tall" : "")} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div class="ct-sheet" role="dialog" aria-label={title}>
         <div class="ct-sheet-head">
           <span>{title}</span>
@@ -110,7 +127,37 @@ function RestTimer({ rest, setRest }) {
 
 // ---------- exercise card in a session ----------
 
-function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onSwap, onHistory, live }) {
+let wakeLock = null;
+function keepAwake(on) {
+  try {
+    if (on && navigator.wakeLock && !wakeLock) navigator.wakeLock.request("screen").then((l) => { wakeLock = l; }).catch(() => {});
+    if (!on && wakeLock) { wakeLock.release().catch(() => {}); wakeLock = null; }
+  } catch (e) {}
+}
+
+// Big countdown for a hold. Beeps at the target, then keeps counting;
+// Stop logs the time actually held.
+function HoldTimer({ hold, setNumber, onStop, onCancel }) {
+  const now = useNow(true);
+  const fired = useRef(false);
+  const held = Math.max(0, Math.floor((now - hold.start) / 1000));
+  const left = hold.target - held;
+  if (left <= 0 && !fired.current) { fired.current = true; beep(); }
+  const pct = Math.min(1, held / Math.max(1, hold.target));
+  return (
+    <div class={"ct-hold" + (left <= 0 ? " ct-hold-over" : "")} role="timer">
+      <small>Set {setNumber} · target {hold.target}s</small>
+      <b>{left > 0 ? fmtDuration(left * 1000) : "+" + fmtDuration(-left * 1000)}</b>
+      <div class="ct-hold-bar"><i style={{ width: pct * 100 + "%" }} /></div>
+      <div class="ct-hold-btns">
+        <button onClick={onCancel}>Cancel</button>
+        <button class="ct-hold-stop" onClick={() => onStop(Math.max(1, held))}>■ Stop and log {held}s</button>
+      </div>
+    </div>
+  );
+}
+
+function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onSwap, onHistory, live, done, onDoneToggle }) {
   const timed = isTimed(data, name);
   const info = exerciseInfo(data, name);
   const sets = (workout.sets || []).filter((s) => s.exercise === name);
@@ -118,22 +165,31 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
   const last = history[0];
   const best = bestSet(history);
 
-  // Prefill: same set number last time, else the last set done now, else last time's last set.
-  const suggestion = (last && last.sets[sets.length]) || sets[sets.length - 1] || (last && last.sets[last.sets.length - 1]) || null;
+  // Prefill: the set just done in this session (so a bump in weight or reps
+  // carries forward), else the same set number last time, else last time's last set.
+  const suggestion = sets[sets.length - 1] || (last && (last.sets[sets.length] || last.sets[last.sets.length - 1])) || null;
   const [weight, setWeight] = useState(suggestion ? suggestion.weight : 0);
   const [reps, setReps] = useState(suggestion ? suggestion.reps : timed ? 30 : 10);
   const [editing, setEditing] = useState(null);
+  const [hold, setHold] = useState(null);
+  const [restOpen, setRestOpen] = useState(false);
+  const rest = restFor(data, name);
+  const setRest = (secs) => { save((d) => { const e = d.exercises.find((x) => x.name === name); if (e) e.rest = secs; }); setRestOpen(false); };
+  useEffect(() => () => keepAwake(false), []);
   const lastCount = useRef(sets.length);
   useEffect(() => {
     if (sets.length !== lastCount.current) {
       lastCount.current = sets.length;
-      const next = (last && last.sets[sets.length]) || sets[sets.length - 1];
+      const next = sets[sets.length - 1] || (last && last.sets[sets.length]);
       if (next) { setWeight(next.weight); setReps(next.reps); }
     }
   }, [sets.length]);
 
-  const log = () => {
-    const r = Math.round(Number(reps) || 0);
+  const log = () => logReps(reps);
+  const startHold = () => { primeAudio(); keepAwake(true); setHold({ start: Date.now(), target: Math.max(5, Math.round(Number(reps) || 30)) }); };
+  const stopHold = (secs) => { keepAwake(false); setHold(null); if (secs !== null) logReps(secs); };
+  const logReps = (value) => {
+    const r = Math.round(Number(value) || 0);
     if (r <= 0) return;
     primeAudio();
     const set = { id: uid(), exercise: name, reps: r, weight: timed ? 0 : Math.max(0, Number(weight) || 0), unit: timed ? "sec" : "reps" };
@@ -150,39 +206,71 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
     return ids;
   }, [sets, best, history.length]);
 
+  if (done && sets.length && !hold) {
+    return (
+      <button class="ct-done-row" onClick={onDoneToggle} aria-label={name + " done. Tap to open again."}>
+        <i class="ct-ck">✓</i><span>{name}</span><em>{fmtSets(sets)}</em>
+      </button>
+    );
+  }
+
   return (
     <section class={"ct-card" + (sets.length ? " ct-card-active" : "")}>
       <header class="ct-card-head">
         <button class="ct-card-title" onClick={onHistory}>
           <span>{name}</span>
         </button>
-        <button class="ct-swap" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄ Swap</button>
-        <button class="ct-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
+        <div class="ct-head-tiles">
+          <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>{fmtRest(rest)}</button>
+          <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄</button>
+          <button class="ct-head-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
+        </div>
       </header>
-      <div class="ct-last">
-        {info.muscle && <span class="ct-tag">{info.muscle}</span>}{" "}
-        {last ? <Fragment>Last · {niceDate(last.date)}: {last.sets.map(fmtSet).join(", ")}</Fragment> : <span class="ct-dim">First time</span>}
-        {best && history.length > 1 && <span class="ct-best"> · Best {fmtSet(best)}</span>}
-      </div>
+      {last ? (
+        <div class="ct-target">
+          <div class="ct-target-main">
+            <div class="ct-target-label">Last time · {agoDate(last.date)}</div>
+            <div class="ct-target-value">{fmtSets(last.sets)}</div>
+          </div>
+          {best && history.length > 1 && (
+            <div class="ct-target-best">
+              <div class="ct-target-label">Best</div>
+              <div class="ct-target-best-value">{fmtSet(best).replace(/ lb$/, "")}</div>
+            </div>
+          )}
+        </div>
+      ) : (
+        <div class="ct-target-label ct-first">First time</div>
+      )}
+      {restOpen && (
+        <div class="ct-rest-row" role="group" aria-label={"Rest for " + name}>
+          {REST_CHOICES.map((s) => <button key={s} class={rest === s ? "on" : ""} onClick={() => setRest(s)}>{fmtRest(s)}</button>)}
+        </div>
+      )}
       {sets.length > 0 && (
         <ol class="ct-sets">
           {sets.map((s, i) => (
             <li key={s.id}>
               <button class="ct-set" onClick={() => setEditing(s)}>
                 <span class="ct-set-n">{i + 1}</span>
-                <span>{s.unit === "sec" ? s.reps + " sec" : (s.weight ? fmtWeight(s.weight) + " lb × " : "") + s.reps + (s.weight ? "" : " reps")}</span>
+                <span>{s.unit === "sec" ? s.reps + " sec" : fmtSet(s)}</span>
                 {prIds.has(s.id) && <span class="ct-pr">PR</span>}
               </button>
             </li>
           ))}
         </ol>
       )}
-      {live !== false && (
+      {live !== false && hold && <HoldTimer hold={hold} setNumber={sets.length + 1} onStop={stopHold} onCancel={() => stopHold(null)} />}
+      {live !== false && !hold && (
         <div class="ct-entry">
           {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
           <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
-          <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}>✓</button>
+          {timed && <button class="ct-hold-go" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶</button>}
+          <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
         </div>
+      )}
+      {!hold && sets.length > 0 && onDoneToggle && (
+        <button class="ct-finish-ex" onClick={onDoneToggle} aria-label={"Done with " + name + " (collapse)"}>Done</button>
       )}
       {editing && (
         <EditSet set={editing} timed={timed} onClose={() => setEditing(null)} workoutId={workout.id} />
@@ -221,6 +309,12 @@ function ExercisePicker({ data, title, exclude, prefer, onPick, onClose }) {
   const list = all.filter((e) => words.every((w) => e.name.toLowerCase().includes(w)))
     // When swapping, exercises for the same muscle come first.
     .sort((a, b) => (prefer ? (b.muscle === prefer) - (a.muscle === prefer) : 0) || a.name.localeCompare(b.name));
+  // With no search, group by muscle (the swapped exercise's muscle first).
+  const order = [...(prefer ? [prefer] : []), ...MUSCLES.filter((m) => m !== prefer)];
+  const groups = [...order, "Other"].map((m) => ({
+    muscle: m,
+    items: list.filter((e) => (m === "Other" ? !order.includes(e.muscle) : e.muscle === m)),
+  })).filter((g) => g.items.length);
   const exact = all.some((e) => e.name.toLowerCase() === q.trim().toLowerCase());
   const create = () => {
     const name = q.trim().replace(/\s+/g, " ").replace(/\b([a-z])/g, (m) => m.toUpperCase());
@@ -233,13 +327,18 @@ function ExercisePicker({ data, title, exclude, prefer, onPick, onClose }) {
     onPick(name);
   };
   return (
-    <Sheet title={title} onClose={onClose}>
+    <Sheet title={title} onClose={onClose} tall>
       <div class="ct-sheet-body">
         <input class="ct-search" placeholder="Search or type a new name" value={q} onInput={(e) => setQ(e.target.value)} autoFocus />
         {!creating && (
           <ul class="ct-list">
-            {list.map((e) => (
+            {words.length ? list.map((e) => (
               <li key={e.name}><button onClick={() => onPick(e.name)}><span>{e.name}</span>{e.muscle && <span class="ct-tag">{e.muscle}</span>}</button></li>
+            )) : groups.map((g) => (
+              <Fragment key={g.muscle}>
+                <li class="ct-group">{g.muscle}</li>
+                {g.items.map((e) => <li key={e.name}><button onClick={() => onPick(e.name)}><span>{e.name}</span></button></li>)}
+              </Fragment>
             ))}
             {q.trim() && !exact && (
               <li><button class="ct-create" onClick={() => setCreating(true)}>+ Create “{q.trim()}”</button></li>
@@ -288,7 +387,7 @@ function ExerciseHistory({ data, name, onClose }) {
         {points.length > 1 && <Spark points={points} />}
         <ul class="ct-hist">
           {history.map((hh) => (
-            <li key={hh.id}><span class="ct-hist-date">{niceDate(hh.date)}</span><span>{hh.sets.map(fmtSet).join(", ")}</span></li>
+            <li key={hh.id}><span class="ct-hist-date">{niceDate(hh.date)}</span><span>{fmtSets(hh.sets)}</span></li>
           ))}
           {!history.length && <li class="ct-dim">No sets logged yet.</li>}
         </ul>
@@ -322,6 +421,11 @@ function Session({ data, workout, onDone }) {
   const [confirmFinish, setConfirmFinish] = useState(false);
   const names = workoutExercises(data, workout);
 
+  const toggleDone = (n) => save((d) => {
+    const w = d.workouts[workout.id];
+    const list = w.done || [];
+    w.done = list.includes(n) ? list.filter((x) => x !== n) : [...list, n];
+  });
   const setOrder = (fn) => save((d) => { const w = d.workouts[workout.id]; w.order = fn(workoutExercises(d, w)); });
 
   const notStarted = live && !workout.start;
@@ -330,7 +434,7 @@ function Session({ data, workout, onDone }) {
 
   const onLogged = (set, isPr) => {
     if (!workout.start) startClock();
-    const secs = pref("restSec", 90);
+    const secs = restFor(read(), set.exercise);
     if (live && secs > 0) setRest({ until: Date.now() + secs * 1000, total: secs });
     if (isPr) flash("New best for " + set.exercise);
   };
@@ -376,14 +480,15 @@ function Session({ data, workout, onDone }) {
         </div>
         {notStarted && !sets.length && <button class="ct-btn ct-quiet" onClick={discard}>Discard</button>}
         {notStarted ? <button class="ct-btn ct-go" onClick={startClock}>▶ Start</button>
-          : live ? <button class="ct-btn ct-primary" onClick={() => setConfirmFinish(true)}>Finish</button>
+          : live ? <button class="ct-btn ct-primary ct-finish-top" onClick={() => setConfirmFinish(true)}>Finish</button>
           : <button class="ct-btn" onClick={() => setMenu({ session: true })}>⋯</button>}
       </div>
 
       <div class="ct-cards">
         {names.map((n, i) => (
           <ExerciseCard key={workout.id + n} data={data} workout={workout} name={n} index={i} count={names.length}
-            onLogged={onLogged} onMenu={() => setMenu({ name: n, index: i })} onSwap={() => setPicker({ mode: "swap", name: n })} onHistory={() => setHistoryFor(n)} live />
+            onLogged={onLogged} onMenu={() => setMenu({ name: n, index: i })} onSwap={() => setPicker({ mode: "swap", name: n })} onHistory={() => setHistoryFor(n)} live
+            done={(workout.done || []).includes(n)} onDoneToggle={live ? () => toggleDone(n) : null} />
         ))}
         <button class="ct-add" onClick={() => setPicker({ mode: "add" })}>+ Add exercise</button>
       </div>
@@ -480,7 +585,7 @@ function Summary({ data, id, onClose }) {
       </div>
       {prs.length > 0 && <p class="ct-pr-line">New bests: {prs.join(", ")}</p>}
       <ul class="ct-hist">
-        {names.map((n) => <li key={n}><span class="ct-hist-date">{n}</span><span>{w.sets.filter((s) => s.exercise === n).map(fmtSet).join(", ")}</span></li>)}
+        {names.map((n) => <li key={n}><span class="ct-hist-date">{n}</span><span>{fmtSets(w.sets.filter((s) => s.exercise === n))}</span></li>)}
       </ul>
       <button class="ct-btn ct-primary ct-wide" onClick={onClose}>Done</button>
     </div>
@@ -536,7 +641,7 @@ function Home({ data, onOpen, onStart }) {
         <span>Recent workouts</span>
         <span>
           <button class="ct-link" onClick={() => setExList(true)}>Exercises</button>
-          <button class="ct-link" onClick={() => setRestOpen(true)}>Rest {pref("restSec", 90)}s</button>
+          <button class="ct-link" onClick={() => setRestOpen(true)}>Default rest {fmtRest(pref("restSec", 90))}</button>
         </span>
       </div>
       <ul class="ct-recent">
@@ -558,7 +663,7 @@ function Home({ data, onOpen, onStart }) {
       {exList && <ExercisePicker data={data} title="Exercises" onClose={() => setExList(false)} onPick={(n) => { setExList(false); setHistoryFor(n); }} />}
       {historyFor && <ExerciseHistory data={read()} name={historyFor} onClose={() => setHistoryFor(null)} />}
       {restOpen && (
-        <Sheet title="Rest between sets" onClose={() => setRestOpen(false)}>
+        <Sheet title="Default rest between sets" onClose={() => setRestOpen(false)}>
           <div class="ct-sheet-body">
             <div class="ct-chips">
               {[0, 60, 90, 120, 150, 180].map((s) => (
@@ -604,7 +709,12 @@ function Train() {
   const start = (templateId) => {
     const id = "w_" + todayIso() + "_" + uid();
     // Opens in setup: the clock starts when you tap Start (or log the first set).
-    save((d) => { d.workouts[id] = { date: todayIso(), template: templateId, start: null, end: null, closed: false, sets: [] }; });
+    // A template opens with exactly the exercises, in the order, from the last
+    // time you did it (swaps, adds and removals carry over).
+    save((d) => {
+      const prev = templateId && sortedWorkouts(d).find((w) => w.template === templateId && w.closed && (w.sets || []).length);
+      d.workouts[id] = { date: todayIso(), template: templateId, start: null, end: null, closed: false, sets: [], ...(prev ? { order: workoutExercises(d, prev) } : {}) };
+    });
     setView({ session: id });
   };
 
@@ -614,6 +724,38 @@ function Train() {
   }
   return <Home data={data} onOpen={(id) => setView({ session: id })} onStart={start} />;
 }
+
+// ---------- iPhone keyboard fixes ----------
+// Sheets follow the part of the screen the keyboard leaves visible, so a
+// search box or button never ends up behind the keyboard.
+function trackViewport() {
+  const vv = window.visualViewport;
+  if (!vv) return;
+  const root = document.documentElement;
+  let lastH = vv.height;
+  const update = () => {
+    root.style.setProperty("--ct-vvh", vv.height + "px");
+    root.style.setProperty("--ct-vvtop", vv.offsetTop + "px");
+    // Keyboard just closed: iOS can leave fixed bars (tab bar, type box)
+    // stranded mid-page until the next scroll. A 1px nudge puts them back.
+    if (vv.height > lastH + 80) nudge();
+    lastH = vv.height;
+  };
+  vv.addEventListener("resize", update);
+  vv.addEventListener("scroll", update);
+  update();
+}
+function nudge() {
+  requestAnimationFrame(() => {
+    const y = window.scrollY;
+    window.scrollTo(window.scrollX, y + 1);
+    window.scrollTo(window.scrollX, y);
+  });
+}
+trackViewport();
+document.addEventListener("focusout", (e) => {
+  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) setTimeout(nudge, 120);
+});
 
 // ---------- mounting into the app's Train tab ----------
 
