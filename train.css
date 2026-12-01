@@ -84,6 +84,9 @@
 .ct-stepper { flex: 1; display: flex; align-items: stretch; background: var(--ct-bg); border: 1px solid var(--ct-line); border-radius: 10px; min-width: 0; }
 .ct-step { width: 38px; flex: none; font-size: 20px !important; color: var(--ct-dim) !important; }
 .ct-step:active { background: var(--ct-card) !important; }
+.ct-step-wrap { position: relative; display: flex; flex: none; }
+.ct-step-wrap:active .ct-step { background: var(--ct-card) !important; }
+.ct-haptic { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
 .ct-step-field { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; min-width: 0; padding: 4px 0; }
 .ct-step-field input { width: 100%; background: transparent; border: 0; color: var(--ct-strong); font: inherit; font-size: 19px; font-weight: 600; text-align: center; padding: 0; font-variant-numeric: tabular-nums; -moz-appearance: textfield; }
 .ct-step-field input::-webkit-outer-spin-button, .ct-step-field input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
@@ -137,3 +140,6 @@
 .ct-summary { padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; }
 .ct-summary h2 { margin: 0; font-size: 20px; color: var(--ct-strong); }
 .ct-pr-line { margin: 0; color: var(--ct-accent); font-weight: 500; }
+
+.ct-target[role="button"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ct-target[role="button"]:active { filter: brightness(1.15); }
