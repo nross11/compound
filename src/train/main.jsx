@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import {
   MUSCLES, read, write, uid, todayIso, niceDate, sortedWorkouts, openWorkout, exerciseInfo, isTimed,
   workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
-  weekStart, pref, setPref, agoDate, restFor, fmtRest,
+  weekStart, agoDate, restFor, fmtRest, weightStep,
 } from "./data.js";
 
 const REST_CHOICES = [20, 30, 45, 60, 90, 120, 150, 180];
@@ -263,7 +263,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
       {live !== false && hold && <HoldTimer hold={hold} setNumber={sets.length + 1} onStop={stopHold} onCancel={() => stopHold(null)} />}
       {live !== false && !hold && (
         <div class="ct-entry">
-          {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
+          {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={weightStep(data)} />}
           <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
           {timed && <button class="ct-hold-go" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶</button>}
           <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
@@ -286,7 +286,7 @@ function EditSet({ set, timed, workoutId, onClose }) {
   return (
     <Sheet title={"Edit set · " + set.exercise} onClose={onClose}>
       <div class="ct-sheet-body">
-        {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
+        {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={weightStep(read())} />}
         <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
         <div class="ct-row">
           <button class="ct-btn ct-danger" onClick={() => apply((sets) => sets.filter((s) => s.id !== set.id))}>Delete set</button>
@@ -601,9 +601,6 @@ function Home({ data, onOpen, onStart }) {
   const thisWeek = all.filter((w) => w.date >= wk && (w.sets || []).length).length;
   const target = (data.settings && data.settings.sessionsPerWeek) || 4;
   const [showAll, setShowAll] = useState(false);
-  const [historyFor, setHistoryFor] = useState(null);
-  const [exList, setExList] = useState(false);
-  const [restOpen, setRestOpen] = useState(false);
 
   return (
     <div class="ct-home">
@@ -637,13 +634,7 @@ function Home({ data, onOpen, onStart }) {
         <span class="ct-dim">{thisWeek} of {target}</span>
       </div>
 
-      <div class="ct-label ct-label-row">
-        <span>Recent workouts</span>
-        <span>
-          <button class="ct-link" onClick={() => setExList(true)}>Exercises</button>
-          <button class="ct-link" onClick={() => setRestOpen(true)}>Default rest {fmtRest(pref("restSec", 90))}</button>
-        </span>
-      </div>
+      <div class="ct-label">Recent workouts</div>
       <ul class="ct-recent">
         {all.filter((w) => w.closed).slice(0, showAll ? 200 : 8).map((w) => {
           const exNames = workoutExercises(data, w).filter((n) => (w.sets || []).some((s) => s.exercise === n));
@@ -660,25 +651,6 @@ function Home({ data, onOpen, onStart }) {
       </ul>
       {!showAll && all.filter((w) => w.closed).length > 8 && <button class="ct-link ct-more" onClick={() => setShowAll(true)}>Show all</button>}
 
-      {exList && <ExercisePicker data={data} title="Exercises" onClose={() => setExList(false)} onPick={(n) => { setExList(false); setHistoryFor(n); }} />}
-      {historyFor && <ExerciseHistory data={read()} name={historyFor} onClose={() => setHistoryFor(null)} />}
-      {restOpen && (
-        <Sheet title="Default rest between sets" onClose={() => setRestOpen(false)}>
-          <div class="ct-sheet-body">
-            <div class="ct-chips">
-              {[0, 60, 90, 120, 150, 180].map((s) => (
-                <button key={s} class={pref("restSec", 90) === s ? "on" : ""} onClick={() => { setPref("restSec", s); setRestOpen(false); }}>{s ? s + "s" : "Off"}</button>
-              ))}
-            </div>
-            <div class="ct-label">Weight buttons step by</div>
-            <div class="ct-chips">
-              {[1, 2.5, 5, 10].map((s) => (
-                <button key={s} class={pref("weightStep", 5) === s ? "on" : ""} onClick={() => { setPref("weightStep", s); setRestOpen(false); }}>{s} lb</button>
-              ))}
-            </div>
-          </div>
-        </Sheet>
-      )}
     </div>
   );
 }

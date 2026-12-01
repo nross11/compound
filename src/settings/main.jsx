@@ -5,7 +5,11 @@
 // - window.__compoundOpenSettings() / __compoundCloseSettings(): the Settings tab (tab bar in app.js)
 // Settings live in the log's `settings` object, next to the app's own goals.
 import { h, render, Fragment } from "preact";
-import { useState, useMemo } from "preact/hooks";
+import { useState, useMemo, useEffect, useRef } from "preact/hooks";
+import {
+  MUSCLES, read as readTrain, write as writeTrain, exerciseHistory, bestSet, fmtSet, fmtSets, niceDate,
+  restDefault, weightStep, fmtRest, cleanName, exerciseUsage, renameExercise,
+} from "../train/data.js";
 
 const KEY = "foodlog:v5";
 const LOCAL_BACKUP = "healthlog:local-backup";
@@ -166,6 +170,216 @@ function Targets({ t, s, set }) {
   );
 }
 
+
+// ---------- Training: default rest, weight step, exercises ----------
+// These save as soon as you tap (no Save button). The app's own copy of the
+// log is stale until the page reloads, so leaving Settings after a change
+// reloads into the tab you picked (see __compoundCloseSettings).
+
+const DEFAULT_RESTS = [0, 60, 90, 120, 150, 180];
+const EXERCISE_RESTS = [20, 30, 45, 60, 90, 120, 150, 180];
+const STEPS = [1, 2.5, 5, 10];
+let trainingChanged = false;
+
+function saveTraining(mutate) {
+  trainingChanged = true;
+  writeTrain(mutate);
+}
+function restLabel(secs) { return secs ? fmtRest(secs) : "Off"; }
+// "0:20" for under a minute, so every chip reads as a time.
+function restChip(secs) { return secs ? Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") : "Off"; }
+
+function TrainingSection({ onExercises }) {
+  const [, tick] = useState(0);
+  const [open, setOpen] = useState(null); // "rest" | "step" | null
+  const data = readTrain();
+  const rest = restDefault(data), step = weightStep(data);
+  const setSetting = (patch) => {
+    saveTraining((d) => { d.settings = Object.assign({}, d.settings || {}, patch); });
+    setOpen(null);
+    tick((n) => n + 1);
+  };
+  return (
+    <Fragment>
+      <h3 class="cs-section">Training</h3>
+      <div class="cs-tr-tiles">
+        <button type="button" class={"cs-tr-tile" + (open === "rest" ? " open" : "")} aria-expanded={open === "rest"} onClick={() => setOpen(open === "rest" ? null : "rest")}>
+          <b>{restLabel(rest)}</b><span>Default rest between sets</span>
+        </button>
+        <button type="button" class={"cs-tr-tile" + (open === "step" ? " open" : "")} aria-expanded={open === "step"} onClick={() => setOpen(open === "step" ? null : "step")}>
+          <b>{step}<small>LB</small></b><span>Weight step</span>
+        </button>
+      </div>
+      {open === "rest" && (
+        <div class="cs-tr-chips" role="group" aria-label="Default rest between sets">
+          {DEFAULT_RESTS.map((x) => <button type="button" key={x} class={"cs-tr-chip" + (x === rest ? " on" : "")} onClick={() => setSetting({ restSec: x })}>{restChip(x)}</button>)}
+        </div>
+      )}
+      {open === "step" && (
+        <div class="cs-tr-chips" role="group" aria-label="Weight buttons step by">
+          {STEPS.map((x) => <button type="button" key={x} class={"cs-tr-chip" + (x === step ? " on" : "")} onClick={() => setSetting({ weightStep: x })}>{x}<small>LB</small></button>)}
+        </div>
+      )}
+      <button type="button" class="cs-tr-ex" onClick={onExercises}>
+        <span><b>Exercises</b><span>{(data.exercises || []).length} · browse, add, edit</span></span>
+        <i aria-hidden="true">›</i>
+      </button>
+    </Fragment>
+  );
+}
+
+function ExerciseList({ onOpen, onNew }) {
+  const data = readTrain();
+  const [q, setQ] = useState("");
+  const all = (data.exercises || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = all.filter((e) => words.every((w) => e.name.toLowerCase().includes(w)));
+  const groups = [...MUSCLES, "Other"].map((m) => ({
+    muscle: m,
+    items: list.filter((e) => (m === "Other" ? !MUSCLES.includes(e.muscle) : e.muscle === m)),
+  })).filter((g) => g.items.length);
+  return (
+    <Fragment>
+      <input class="cs-tr-search" type="search" placeholder={"Search " + all.length + " exercises"} value={q} onInput={(e) => setQ(e.target.value)} aria-label="Search exercises" />
+      <ul class="cs-tr-list">
+        {groups.map((g) => (
+          <Fragment key={g.muscle}>
+            <li class="cs-tr-group">{g.muscle}</li>
+            {g.items.map((e) => (
+              <li key={e.name}><button type="button" onClick={() => onOpen(e.name)}><span>{e.name}</span><i aria-hidden="true">›</i></button></li>
+            ))}
+          </Fragment>
+        ))}
+        {!list.length && <li class="cs-note cs-tr-empty">No exercise matches “{q.trim()}”. <button type="button" class="cs-tr-inline" onClick={() => onNew(q)}>Add it</button></li>}
+      </ul>
+    </Fragment>
+  );
+}
+
+function renameNote({ workouts, templates }) {
+  const parts = [];
+  if (workouts) parts.push("your " + workouts + " past " + (workouts === 1 ? "session" : "sessions"));
+  if (templates.length) parts.push("the " + templates.join(", ") + (templates.length === 1 ? " template" : " templates"));
+  if (!parts.length) return "Nothing is logged under this name yet, so only the name changes.";
+  const text = parts.join(" and ");
+  return text[0].toUpperCase() + text.slice(1) + (workouts + templates.length === 1 ? " moves" : " move") + " to the new name. Nothing is lost.";
+}
+
+function MuscleGrid({ value, onChange, none, disabled, half, label }) {
+  return (
+    <div class="cs-tr-grid" role="group" aria-label={label}>
+      {none && <button type="button" class={"cs-tr-m cs-tr-none" + (!value ? " on" : "")} aria-pressed={!value} onClick={() => onChange(null)}>None</button>}
+      {MUSCLES.map((m) => (
+        <button type="button" key={m} disabled={m === disabled} aria-pressed={value === m}
+          class={"cs-tr-m" + (value === m ? (half ? " half" : " on") : "")} onClick={() => onChange(m)}>{m}</button>
+      ))}
+    </div>
+  );
+}
+
+// Edit an existing exercise (name, muscle, secondary, its own rest) with its
+// history below, or add a new one (name, lift or hold, muscle, secondary).
+function ExerciseEditor({ name, isNew, startName, onDone, setDirtyGuard }) {
+  const data = readTrain();
+  const ex = isNew ? null : (data.exercises || []).find((e) => e.name === name);
+  const [nm, setNm] = useState(isNew ? cleanName(startName || "") : name);
+  const [muscle, setMuscle] = useState(ex ? ex.muscle || null : null);
+  const [secondary, setSecondary] = useState(ex ? ex.secondary || null : null);
+  const [rest, setRest] = useState(ex && typeof ex.rest === "number" ? ex.rest : null);
+  const [timed, setTimed] = useState(false);
+  const [err, setErr] = useState(null);
+  const nameRef = useRef(null);
+  useEffect(() => { if (isNew && nameRef.current) nameRef.current.focus(); }, []);
+
+  const clean = cleanName(nm);
+  const renamed = !isNew && clean && clean !== name;
+  const dirty = isNew ? !!clean : (renamed || muscle !== (ex.muscle || null) || secondary !== (ex.secondary || null) || rest !== (typeof ex.rest === "number" ? ex.rest : null));
+  setDirtyGuard(dirty);
+  const usage = useMemo(() => (renamed ? exerciseUsage(data, name) : null), [renamed]);
+  const history = useMemo(() => (isNew ? [] : exerciseHistory(data, name, null)), [name]);
+  const best = bestSet(history);
+  const def = restDefault(data);
+
+  const pickMuscle = (m) => { setMuscle(m); if (secondary === m) setSecondary(null); };
+  const save = () => {
+    if (!clean) { setErr("Give it a name."); return; }
+    const clash = (data.exercises || []).find((e) => e.name.toLowerCase() === clean.toLowerCase() && e.name !== name);
+    if (clash) { setErr("There's already an exercise called “" + clash.name + "”."); return; }
+    saveTraining((d) => {
+      if (isNew) {
+        d.exercises.push({ name: clean, muscle: muscle || null, secondary: secondary || null, ...(timed ? { timed: true } : {}) });
+        return;
+      }
+      const e = d.exercises.find((x) => x.name === name);
+      if (!e) return;
+      e.muscle = muscle || null;
+      e.secondary = secondary || null;
+      if (rest === null) delete e.rest; else e.rest = rest;
+      if (renamed) renameExercise(d, name, clean);
+    });
+    setDirtyGuard(false);
+    onDone();
+  };
+
+  return (
+    <Fragment>
+      <label class="cs-tr-lab" for="cs-tr-name">Name</label>
+      <div class="cs-tr-namewrap" data-value={(nm || "New exercise") + " "}>
+        <textarea id="cs-tr-name" ref={nameRef} class="cs-tr-name" rows={1} value={nm} placeholder="New exercise"
+          onInput={(e) => { setNm(e.target.value.replace(/\n/g, "")); setErr(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } }} />
+      </div>
+      {err && <p class="cs-status cs-bad" role="alert">{err}</p>}
+      {renamed && usage && (
+        <p class="cs-tr-note">
+          {renameNote(usage)}
+        </p>
+      )}
+
+      {isNew && (
+        <Fragment>
+          <h3 class="cs-section">Type · can't change later</h3>
+          <div class="cs-tr-kind" role="group" aria-label="Type">
+            <button type="button" class={!timed ? "on" : ""} aria-pressed={!timed} onClick={() => setTimed(false)}><b>Lift</b><span>Reps × weight</span></button>
+            <button type="button" class={timed ? "on" : ""} aria-pressed={timed} onClick={() => setTimed(true)}><b>Hold</b><span>Seconds, with a timer</span></button>
+          </div>
+        </Fragment>
+      )}
+
+      <h3 class="cs-section">Muscle</h3>
+      <MuscleGrid label="Muscle" value={muscle} onChange={pickMuscle} />
+      <h3 class="cs-section">Secondary · counts as half a set</h3>
+      <MuscleGrid label="Secondary muscle" value={secondary} onChange={setSecondary} none half disabled={muscle} />
+
+      {!isNew && (
+        <Fragment>
+          <h3 class="cs-section">Rest between sets</h3>
+          <div class="cs-tr-chips" role="group" aria-label={"Rest for " + name}>
+            <button type="button" class={"cs-tr-chip cs-tr-def" + (rest === null ? " on" : "")} onClick={() => setRest(null)}>Default {restChip(def)}</button>
+            {EXERCISE_RESTS.map((x) => <button type="button" key={x} class={"cs-tr-chip" + (rest === x ? " on" : "")} onClick={() => setRest(x)}>{restChip(x)}</button>)}
+          </div>
+
+          <h3 class="cs-section">History</h3>
+          <div class="cs-tr-stats">
+            <div><b>{history.length}</b><span>{history.length === 1 ? "Session" : "Sessions"}</span></div>
+            <div><b class="amber">{best ? fmtSet(best).replace(/ lb$/, "") : "—"}</b><span>Best set</span></div>
+          </div>
+          <ul class="cs-tr-hist">
+            {history.map((hh) => <li key={hh.id}><span>{niceDate(hh.date)}</span><span>{fmtSets(hh.sets)}</span></li>)}
+            {!history.length && <li class="cs-note">No sets logged yet.</li>}
+          </ul>
+        </Fragment>
+      )}
+
+      {(dirty || isNew) && (
+        <div class="cs-tr-savebar">
+          <button type="button" class="cs-tr-save" disabled={!clean} onClick={save}>{isNew ? "Add exercise" : "Save"}</button>
+        </div>
+      )}
+    </Fragment>
+  );
+}
+
 // ---------- backup ----------
 
 async function copyText(text) {
@@ -290,6 +504,17 @@ function Settings() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const email = signedInEmail();
+  // view: null (main) | { list: true } | { edit: name } | { add: true, start }
+  const [view, setViewRaw] = useState(null);
+  const bodyRef = useRef(null);
+  const editDirty = useRef(false);
+  const setView = (v) => {
+    if (editDirty.current && !window.confirm("Discard your changes to this exercise?")) return;
+    editDirty.current = false;
+    setViewRaw(v);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  };
+  const guard = (d) => { editDirty.current = d; };
   const none = !TRACKERS.some((x) => t[x.id] !== false);
   const set = (p) => { setS(Object.assign({}, s, p)); setDirty(true); };
   unsaved = dirty && !saving;
@@ -297,12 +522,29 @@ function Settings() {
     setSaving(true);
     await saveSettings(Object.assign(clean(s), { trackers: t }), { tab: t.training === false && activeTab() === "Train" ? "Log" : undefined });
   };
+  if (view) {
+    const title = view.list ? "Exercises" : view.add ? "New exercise" : null;
+    return (
+      <div class="cs-screen cs-tr-screen" role="region" aria-label={title || view.edit}>
+        <header class="cs-head cs-tr-head">
+          <button type="button" class="cs-tr-back" aria-label="Back" onClick={() => setView(view.list ? null : { list: true })}>‹</button>
+          {view.list && <button type="button" class="cs-tr-new" onClick={() => setView({ add: true })}>+ New</button>}
+        </header>
+        <div class="cs-body" ref={bodyRef}>
+          {title && <h1 class="cs-title">{title}</h1>}
+          {view.list
+            ? <ExerciseList onOpen={(n) => setView({ edit: n })} onNew={(q) => setView({ add: true, start: q })} />
+            : <ExerciseEditor key={view.edit || "new"} name={view.edit} isNew={!!view.add} startName={view.start} setDirtyGuard={guard} onDone={() => setView({ list: true })} />}
+        </div>
+      </div>
+    );
+  }
   return (
     <div class="cs-screen" role="region" aria-label="Settings">
       <header class="cs-head">
         <h1 class="cs-title">Settings</h1>
       </header>
-      <div class="cs-body">
+      <div class="cs-body" ref={bodyRef}>
         <h3 class="cs-section">What you track</h3>
         <p class="cs-note">Anything turned off is hidden from Log and Dashboard. Its data is kept.</p>
         <TrackerPicker value={t} onChange={(v) => { setT(v); setDirty(true); }} />
@@ -310,6 +552,8 @@ function Settings() {
 
         <h3 class="cs-section">Targets</h3>
         <Targets t={t} s={s} set={set} />
+
+        {t.training !== false && <TrainingSection onExercises={() => setView({ list: true })} />}
 
         <h3 class="cs-section">Backup</h3>
         <Backup />
@@ -362,5 +606,8 @@ window.__compoundCloseSettings = () => {
   if (!isOpen) return true;
   if (unsaved && !window.confirm("Discard your unsaved Settings changes?")) return false;
   close();
+  // Training changes went straight into the log; reload so the rest of the
+  // app sees them, landing on the tab that was just tapped.
+  if (trainingChanged) { trainingChanged = false; setTimeout(() => reloadTo(activeTab()), 60); }
   return true;
 };
