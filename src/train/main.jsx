@@ -63,11 +63,24 @@ function Sheet({ title, onClose, children, tall }) {
   );
 }
 
-function Stepper({ value, onChange, step, label, suffix }) {
+// iPhone haptic test: Safari has no vibrate API, but flipping a real
+// <input type="checkbox" switch> with a finger gives a system tick. An
+// invisible switch sits on top of the button and catches the tap.
+function StepButton({ onPress, label, haptic, children }) {
+  if (!haptic) return <button class="ct-step" onClick={onPress} aria-label={label}>{children}</button>;
+  return (
+    <span class="ct-step-wrap">
+      <button class="ct-step" tabIndex={-1} aria-hidden="true">{children}</button>
+      <input type="checkbox" switch class="ct-haptic" aria-label={label} onClick={onPress} />
+    </span>
+  );
+}
+
+function Stepper({ value, onChange, step, label, suffix, haptic }) {
   const v = Number(value) || 0;
   return (
     <div class="ct-stepper">
-      <button class="ct-step" onClick={() => onChange(Math.max(0, Math.round((v - step) * 100) / 100))} aria-label={"Less " + label}>−</button>
+      <StepButton haptic={haptic} label={"Less " + label} onPress={() => onChange(Math.max(0, Math.round((v - step) * 100) / 100))}>−</StepButton>
       <label class="ct-step-field">
         <input
           type="number"
@@ -79,7 +92,7 @@ function Stepper({ value, onChange, step, label, suffix }) {
         />
         <span>{suffix}</span>
       </label>
-      <button class="ct-step" onClick={() => onChange(Math.round((v + step) * 100) / 100)} aria-label={"More " + label}>+</button>
+      <StepButton haptic={haptic} label={"More " + label} onPress={() => onChange(Math.round((v + step) * 100) / 100)}>+</StepButton>
     </div>
   );
 }
@@ -263,7 +276,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
       {live !== false && hold && <HoldTimer hold={hold} setNumber={sets.length + 1} onStop={stopHold} onCancel={() => stopHold(null)} />}
       {live !== false && !hold && (
         <div class="ct-entry">
-          {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
+          {!timed && <Stepper haptic label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
           <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
           {timed && <button class="ct-hold-go" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶</button>}
           <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
