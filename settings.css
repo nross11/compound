@@ -83,3 +83,71 @@ html.cs-open, html.cs-open body { overflow: hidden; }
 .cs-account .cs-btn-secondary { flex: none; }
 
 
+
+/* ---------- Training section + Exercises (Ember, option 3 "big tiles") ---------- */
+#compound-settings .cs-tr-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+#compound-settings .cs-tr-tile { background: var(--cx-card); border-radius: 16px; padding: 14px 16px 12px; display: flex; flex-direction: column; align-items: flex-start; gap: 6px; text-align: left; box-shadow: inset 0 0 0 2px transparent; transition: transform .08s; }
+#compound-settings .cs-tr-tile:active { transform: scale(.98); }
+#compound-settings .cs-tr-tile.open { box-shadow: inset 0 0 0 2px var(--cx-amber); }
+#compound-settings .cs-tr-tile b { font-family: var(--cx-display); font-weight: 900; font-size: 48px; line-height: .95; color: var(--cx-amber); font-variant-numeric: tabular-nums; }
+#compound-settings .cs-tr-tile b small { font-size: 24px; margin-left: 4px; }
+#compound-settings .cs-tr-tile span { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--cx-dim); line-height: 1.3; }
+#compound-settings .cs-tr-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+#compound-settings .cs-tr-chip { min-width: 46px; height: 44px; padding: 0 9px; border-radius: 12px; background: var(--cx-card); display: inline-flex; align-items: center; justify-content: center; font-family: var(--cx-display); font-weight: 900; font-size: 22px; color: var(--cx-fg-2); text-transform: uppercase; font-variant-numeric: tabular-nums; }
+#compound-settings .cs-tr-chip small { font-family: var(--cx-text); font-size: 11px; font-weight: 700; margin-left: 3px; }
+#compound-settings .cs-tr-chip.on { background: var(--cx-orange); color: var(--cx-orange-ink); }
+#compound-settings .cs-tr-chip:active { transform: scale(.95); }
+#compound-settings .cs-tr-def { font-size: 17px; padding: 0 12px; }
+#compound-settings .cs-tr-ex { display: flex; align-items: center; gap: 12px; width: 100%; background: var(--cx-card); border-radius: 16px; padding: 16px; text-align: left; }
+#compound-settings .cs-tr-ex > span { display: flex; flex-direction: column; gap: 4px; }
+#compound-settings .cs-tr-ex b { font-family: var(--cx-display); font-weight: 900; font-size: 34px; line-height: 1; text-transform: uppercase; color: var(--cx-fg); }
+#compound-settings .cs-tr-ex span span { font-size: 13px; color: var(--cx-dim); }
+#compound-settings .cs-tr-ex i, #compound-settings .cs-tr-list i { margin-left: auto; font-style: normal; font-size: 26px; color: var(--cx-mute); line-height: 1; }
+
+/* sub-screens */
+#compound-settings .cs-tr-head { display: flex; align-items: center; justify-content: space-between; padding-top: calc(env(safe-area-inset-top, 0px) + 10px); }
+#compound-settings .cs-tr-back { width: 40px; height: 40px; border-radius: 12px; background: var(--cx-raise); font-size: 26px; line-height: 1; color: var(--cx-fg-2); display: flex; align-items: center; justify-content: center; padding-bottom: 3px; }
+#compound-settings .cs-tr-new { height: 40px; padding: 0 14px; border-radius: 12px; background: var(--cx-orange); color: var(--cx-orange-ink); font-family: var(--cx-display); font-weight: 900; font-size: 22px; text-transform: uppercase; }
+html #compound-settings .cs-tr-search { width: 100%; box-sizing: border-box; height: 46px; border-radius: 12px; background: var(--cx-card); border: 1px solid var(--cx-line-2); color: var(--cx-fg); font: inherit; font-size: 16px; padding: 0 14px; -webkit-appearance: none; appearance: none; }
+#compound-settings .cs-tr-search::placeholder { color: var(--cx-faint); }
+#compound-settings .cs-tr-list { list-style: none; margin: 0; padding: 0; }
+#compound-settings .cs-tr-group { position: sticky; top: -4px; z-index: 1; background: var(--cx-bg); padding: 14px 4px 4px; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; font-weight: 800; color: var(--cx-orange); }
+#compound-settings .cs-tr-list li > button { display: flex; align-items: center; width: 100%; padding: 13px 4px; border-bottom: 1px solid var(--cx-line); font-size: 16.5px; color: var(--cx-fg); text-align: left; }
+#compound-settings .cs-tr-empty { padding: 14px 4px; }
+#compound-settings .cs-tr-inline { color: var(--cx-orange); font-weight: 700; text-decoration: underline; }
+#compound-settings .cs-tr-lab { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--cx-dim); margin-top: 4px; }
+/* The name box grows with the name: the textarea and a hidden copy of its
+   text share one grid cell, so the copy sets the height. */
+#compound-settings .cs-tr-namewrap { display: grid; border-bottom: 2px solid var(--cx-line-2); margin-top: -6px; }
+#compound-settings .cs-tr-namewrap:focus-within { border-bottom-color: var(--cx-orange); }
+#compound-settings .cs-tr-namewrap::after { content: attr(data-value); visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; }
+#compound-settings .cs-tr-namewrap::after, html #compound-settings .cs-tr-name { grid-area: 1 / 1; font-family: var(--cx-display); font-weight: 900; font-size: 40px; line-height: 1.05; text-transform: uppercase; padding: 2px 0 8px; margin: 0; letter-spacing: 0; overflow-wrap: anywhere; }
+html #compound-settings .cs-tr-name { font-size: 40px !important; width: 100%; box-sizing: border-box; resize: none; overflow: hidden; background: transparent; border: 0; border-radius: 0; color: var(--cx-fg); outline: none; caret-color: var(--cx-orange); }
+html #compound-settings .cs-tr-name:focus-visible { outline: none; }
+#compound-settings .cs-tr-name::placeholder { color: var(--cx-ghost); }
+#compound-settings .cs-tr-note { margin: 0; background: var(--cx-raise); border-left: 3px solid var(--cx-amber); border-radius: 8px; padding: 10px 12px; font-size: 13px; color: var(--cx-fg-2); line-height: 1.4; }
+#compound-settings .cs-tr-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; }
+#compound-settings .cs-tr-m { height: 40px; border-radius: 10px; background: var(--cx-card); font-size: 13px; font-weight: 700; color: var(--cx-fg-2); box-shadow: inset 0 0 0 2px transparent; }
+#compound-settings .cs-tr-m.on { background: var(--cx-orange); color: var(--cx-orange-ink); font-weight: 800; }
+#compound-settings .cs-tr-m.half { background: transparent; box-shadow: inset 0 0 0 2px var(--cx-amber); color: var(--cx-amber); }
+#compound-settings .cs-tr-none { color: var(--cx-faint); }
+#compound-settings .cs-tr-none.on { background: var(--cx-line-2); color: var(--cx-fg); }
+#compound-settings .cs-tr-m:disabled { opacity: .25; }
+#compound-settings .cs-tr-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+#compound-settings .cs-tr-kind button { height: 64px; border-radius: 14px; background: var(--cx-card); display: flex; flex-direction: column; justify-content: center; align-items: flex-start; padding: 0 14px; text-align: left; }
+#compound-settings .cs-tr-kind b { font-family: var(--cx-display); font-weight: 900; font-size: 24px; line-height: 1; text-transform: uppercase; color: var(--cx-fg); }
+#compound-settings .cs-tr-kind span { font-size: 12px; color: var(--cx-dim); }
+#compound-settings .cs-tr-kind button.on { background: var(--cx-orange); }
+#compound-settings .cs-tr-kind button.on b { color: var(--cx-orange-ink); }
+#compound-settings .cs-tr-kind button.on span { color: #3a1500; }
+#compound-settings .cs-tr-stats { display: flex; gap: 10px; }
+#compound-settings .cs-tr-stats > div { flex: 1; background: var(--cx-raise); border-radius: 14px; padding: 10px 12px; }
+#compound-settings .cs-tr-stats b { display: block; font-family: var(--cx-display); font-weight: 900; font-size: 30px; line-height: 1; color: var(--cx-fg); }
+#compound-settings .cs-tr-stats b.amber { color: var(--cx-amber); }
+#compound-settings .cs-tr-stats span { font-size: 11px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase; color: var(--cx-dim); }
+#compound-settings .cs-tr-hist { list-style: none; margin: 0; padding: 0; font-size: 14px; }
+#compound-settings .cs-tr-hist li { display: flex; gap: 12px; padding: 9px 2px; border-bottom: 1px solid var(--cx-line); color: var(--cx-fg); }
+#compound-settings .cs-tr-hist li span:first-child { width: 104px; flex: none; color: var(--cx-dim); }
+#compound-settings .cs-tr-savebar { position: sticky; bottom: 0; padding: 10px 0 4px; background: linear-gradient(transparent, var(--cx-bg) 30%); margin-top: auto; }
+#compound-settings .cs-tr-save { width: 100%; height: 56px; border-radius: 16px; background: var(--cx-orange); color: var(--cx-orange-ink); font-family: var(--cx-display); font-weight: 900; font-size: 28px; text-transform: uppercase; letter-spacing: .02em; }
+#compound-settings .cs-body > * { flex-shrink: 0; }

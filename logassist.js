@@ -133,6 +133,7 @@
     // Keep focus (and the phone keyboard) on the entry box.
     b.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
     b.addEventListener("click", onTap);
+    if (window.cxTick) window.cxTick(b);
     return b;
   }
 

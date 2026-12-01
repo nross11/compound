@@ -5,7 +5,7 @@ import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import {
   MUSCLES, read, write, uid, todayIso, niceDate, sortedWorkouts, openWorkout, exerciseInfo, isTimed,
   workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
-  weekStart, pref, setPref, agoDate, restFor, fmtRest,
+  weekStart, agoDate, restFor, fmtRest, weightStep,
 } from "./data.js";
 
 const REST_CHOICES = [20, 30, 45, 60, 90, 120, 150, 180];
@@ -66,7 +66,14 @@ function Sheet({ title, onClose, children, tall }) {
 // iPhone haptic test: Safari has no vibrate API, but flipping a real
 // <input type="checkbox" switch> with a finger gives a system tick. An
 // invisible switch sits on top of the button and catches the tap.
+// Same trick, simpler shape: the switch sits inside the button (see haptics.js).
+// The tap's click bubbles from the switch to the button's own onClick.
+function Tick() {
+  return <input type="checkbox" switch class="cx-tick" tabIndex={-1} aria-hidden="true" />;
+}
+
 function StepButton({ onPress, label, haptic, children }) {
+  if (haptic === "inside") return <button class="ct-step cx-tick-host" onClick={onPress} aria-label={label}>{children}<Tick /></button>;
   if (!haptic) return <button class="ct-step" onClick={onPress} aria-label={label}>{children}</button>;
   return (
     <span class="ct-step-wrap">
@@ -130,9 +137,9 @@ function RestTimer({ rest, setRest }) {
       <div class="ct-rest-bar" style={{ width: pct * 100 + "%" }} />
       <span class="ct-rest-label">{done ? "Rest over" : "Rest " + fmtDuration(left * 1000)}</span>
       <div class="ct-rest-btns">
-        {!done && <button onClick={() => setRest({ ...rest, until: rest.until - 15000 })}>−15</button>}
-        {!done && <button onClick={() => setRest({ ...rest, until: rest.until + 15000, total: rest.total + 15 })}>+15</button>}
-        <button onClick={() => setRest(null)}>{done ? "OK" : "Skip"}</button>
+        {!done && <button class="cx-tick-host" onClick={() => setRest({ ...rest, until: rest.until - 15000 })}>−15<Tick /></button>}
+        {!done && <button class="cx-tick-host" onClick={() => setRest({ ...rest, until: rest.until + 15000, total: rest.total + 15 })}>+15<Tick /></button>}
+        <button class="cx-tick-host" onClick={() => setRest(null)}>{done ? "OK" : "Skip"}<Tick /></button>
       </div>
     </div>
   );
@@ -164,7 +171,7 @@ function HoldTimer({ hold, setNumber, onStop, onCancel }) {
       <div class="ct-hold-bar"><i style={{ width: pct * 100 + "%" }} /></div>
       <div class="ct-hold-btns">
         <button onClick={onCancel}>Cancel</button>
-        <button class="ct-hold-stop" onClick={() => onStop(Math.max(1, held))}>■ Stop and log {held}s</button>
+        <button class="ct-hold-stop cx-tick-host" onClick={() => onStop(Math.max(1, held))}>■ Stop and log {held}s<Tick /></button>
       </div>
     </div>
   );
@@ -240,7 +247,8 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
         </div>
       </header>
       {last ? (
-        <div class="ct-target">
+        <div class="ct-target" role="button" tabIndex={0} aria-label={"Last time and best for " + name + ". Open history"}
+          onClick={onHistory} onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onHistory(); } }}>
           <div class="ct-target-main">
             <div class="ct-target-label">Last time · {agoDate(last.date)}</div>
             <div class="ct-target-value">{fmtSets(last.sets)}</div>
@@ -276,14 +284,14 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
       {live !== false && hold && <HoldTimer hold={hold} setNumber={sets.length + 1} onStop={stopHold} onCancel={() => stopHold(null)} />}
       {live !== false && !hold && (
         <div class="ct-entry">
-          {!timed && <Stepper haptic label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
-          <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
-          {timed && <button class="ct-hold-go" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶</button>}
-          <button class="ct-log" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
+          {!timed && <Stepper haptic label="weight" suffix="lb" value={weight} onChange={setWeight} step={weightStep(data)} />}
+          <Stepper haptic="inside" label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
+          {timed && <button class="ct-hold-go cx-tick-host" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶<Tick /></button>}
+          <button class="ct-log cx-tick-host" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><Tick /><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
         </div>
       )}
       {!hold && sets.length > 0 && onDoneToggle && (
-        <button class="ct-finish-ex" onClick={onDoneToggle} aria-label={"Done with " + name + " (collapse)"}>Done</button>
+        <button class="ct-finish-ex cx-tick-host" onClick={onDoneToggle} aria-label={"Done with " + name + " (collapse)"}>Done<Tick /></button>
       )}
       {editing && (
         <EditSet set={editing} timed={timed} onClose={() => setEditing(null)} workoutId={workout.id} />
@@ -299,7 +307,7 @@ function EditSet({ set, timed, workoutId, onClose }) {
   return (
     <Sheet title={"Edit set · " + set.exercise} onClose={onClose}>
       <div class="ct-sheet-body">
-        {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={pref("weightStep", 5)} />}
+        {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={weightStep(read())} />}
         <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
         <div class="ct-row">
           <button class="ct-btn ct-danger" onClick={() => apply((sets) => sets.filter((s) => s.id !== set.id))}>Delete set</button>
@@ -430,7 +438,6 @@ function Session({ data, workout, onDone }) {
   const [picker, setPicker] = useState(null); // { mode: "add" } | { mode: "swap", name }
   const [historyFor, setHistoryFor] = useState(null);
   const [toast, setToast] = useState(null);
-  const [text, setText] = useState("");
   const [confirmFinish, setConfirmFinish] = useState(false);
   const names = workoutExercises(data, workout);
 
@@ -453,28 +460,6 @@ function Session({ data, workout, onDone }) {
   };
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast((t) => (t === msg ? null : t)), 2500); };
 
-  // Typing shortcut: "bench 4x10 at 55", "55x9", "plank 45s", "undo"
-  const submitText = () => {
-    const t = text.trim();
-    if (!t) return;
-    const engine = window.compoundEngine;
-    const sys = "You are the logging engine for a workout tracker.\nKNOWN EXERCISES: " +
-      JSON.stringify((data.exercises || []).map((e) => ({ name: e.name, muscle: e.muscle, timed: !!e.timed }))) +
-      "\nLOGGED THIS SESSION: " + JSON.stringify((workout.sets || []).map((s) => ({ exercise: s.exercise, reps: s.reps, weight: s.weight })));
-    const r = engine.trainEngine(sys, [{ role: "user", content: t }]);
-    save((d) => {
-      const w = d.workouts[workout.id];
-      for (const name of r.createExercise || []) {
-        if (!d.exercises.some((e) => e.name.toLowerCase() === name.toLowerCase())) d.exercises.push({ name, muscle: null, secondary: null });
-      }
-      if (r.removeLast && w.sets.length) w.sets = w.sets.slice(0, -1);
-      w.sets = [...(w.sets || []), ...(r.sets || []).map((s) => ({ id: uid(), ...s }))];
-    });
-    setText("");
-    flash(r.reply);
-    if ((r.sets || []).length) onLogged(r.sets[r.sets.length - 1], false);
-  };
-
   const finish = () => {
     save((d) => { const w = d.workouts[workout.id]; w.end = w.end || Date.now(); w.closed = true; });
     onDone({ summary: workout.id });
@@ -492,7 +477,7 @@ function Session({ data, workout, onDone }) {
           <span class={notStarted ? "ct-setup" : ""}>{notStarted ? "Set up, then tap Start" : live ? fmtDuration(elapsed) : niceDate(workout.date)}{notStarted ? "" : " · " + sets.length + " set" + (sets.length === 1 ? "" : "s")}</span>
         </div>
         {notStarted && !sets.length && <button class="ct-btn ct-quiet" onClick={discard}>Discard</button>}
-        {notStarted ? <button class="ct-btn ct-go" onClick={startClock}>▶ Start</button>
+        {notStarted ? <button class="ct-btn ct-go cx-tick-host" onClick={startClock}>▶ Start<Tick /></button>
           : live ? <button class="ct-btn ct-primary ct-finish-top" onClick={() => setConfirmFinish(true)}>Finish</button>
           : <button class="ct-btn" onClick={() => setMenu({ session: true })}>⋯</button>}
       </div>
@@ -505,12 +490,6 @@ function Session({ data, workout, onDone }) {
         ))}
         <button class="ct-add" onClick={() => setPicker({ mode: "add" })}>+ Add exercise</button>
       </div>
-
-      {live && (
-        <form class="ct-type" onSubmit={(e) => { e.preventDefault(); submitText(); }}>
-          <input placeholder='Or type: "bench 4x10 at 55"' value={text} onInput={(e) => setText(e.target.value)} enterKeyHint="send" />
-        </form>
-      )}
 
       <RestTimer rest={rest} setRest={setRest} />
       {toast && <div class="ct-toast" role="status">{toast}</div>}
@@ -566,7 +545,7 @@ function Session({ data, workout, onDone }) {
             <p class="ct-dim">{sets.length} sets in {fmtDuration(elapsed)}.{!sets.length && " Nothing logged, so this will just close it."}</p>
             <div class="ct-row">
               <button class="ct-btn" onClick={() => setConfirmFinish(false)}>Keep going</button>
-              <button class="ct-btn ct-primary" onClick={finish}>Finish</button>
+              <button class="ct-btn ct-primary cx-tick-host" onClick={finish}>Finish<Tick /></button>
             </div>
           </div>
         </Sheet>
@@ -614,9 +593,6 @@ function Home({ data, onOpen, onStart }) {
   const thisWeek = all.filter((w) => w.date >= wk && (w.sets || []).length).length;
   const target = (data.settings && data.settings.sessionsPerWeek) || 4;
   const [showAll, setShowAll] = useState(false);
-  const [historyFor, setHistoryFor] = useState(null);
-  const [exList, setExList] = useState(false);
-  const [restOpen, setRestOpen] = useState(false);
 
   return (
     <div class="ct-home">
@@ -650,13 +626,7 @@ function Home({ data, onOpen, onStart }) {
         <span class="ct-dim">{thisWeek} of {target}</span>
       </div>
 
-      <div class="ct-label ct-label-row">
-        <span>Recent workouts</span>
-        <span>
-          <button class="ct-link" onClick={() => setExList(true)}>Exercises</button>
-          <button class="ct-link" onClick={() => setRestOpen(true)}>Default rest {fmtRest(pref("restSec", 90))}</button>
-        </span>
-      </div>
+      <div class="ct-label">Recent workouts</div>
       <ul class="ct-recent">
         {all.filter((w) => w.closed).slice(0, showAll ? 200 : 8).map((w) => {
           const exNames = workoutExercises(data, w).filter((n) => (w.sets || []).some((s) => s.exercise === n));
@@ -673,25 +643,6 @@ function Home({ data, onOpen, onStart }) {
       </ul>
       {!showAll && all.filter((w) => w.closed).length > 8 && <button class="ct-link ct-more" onClick={() => setShowAll(true)}>Show all</button>}
 
-      {exList && <ExercisePicker data={data} title="Exercises" onClose={() => setExList(false)} onPick={(n) => { setExList(false); setHistoryFor(n); }} />}
-      {historyFor && <ExerciseHistory data={read()} name={historyFor} onClose={() => setHistoryFor(null)} />}
-      {restOpen && (
-        <Sheet title="Default rest between sets" onClose={() => setRestOpen(false)}>
-          <div class="ct-sheet-body">
-            <div class="ct-chips">
-              {[0, 60, 90, 120, 150, 180].map((s) => (
-                <button key={s} class={pref("restSec", 90) === s ? "on" : ""} onClick={() => { setPref("restSec", s); setRestOpen(false); }}>{s ? s + "s" : "Off"}</button>
-              ))}
-            </div>
-            <div class="ct-label">Weight buttons step by</div>
-            <div class="ct-chips">
-              {[1, 2.5, 5, 10].map((s) => (
-                <button key={s} class={pref("weightStep", 5) === s ? "on" : ""} onClick={() => { setPref("weightStep", s); setRestOpen(false); }}>{s} lb</button>
-              ))}
-            </div>
-          </div>
-        </Sheet>
-      )}
     </div>
   );
 }

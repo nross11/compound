@@ -140,3 +140,6 @@
 .ct-summary { padding: 20px 16px; display: flex; flex-direction: column; gap: 14px; }
 .ct-summary h2 { margin: 0; font-size: 20px; color: var(--ct-strong); }
 .ct-pr-line { margin: 0; color: var(--ct-accent); font-weight: 500; }
+
+.ct-target[role="button"] { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.ct-target[role="button"]:active { filter: brightness(1.15); }

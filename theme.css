@@ -219,7 +219,7 @@ html #compound-train {
   font-family: var(--cx-text);
 }
 html #compound-train .cx-title { margin: 0 0 4px; }
-.ct-session { padding-bottom: calc(150px + var(--cx-dock-h)); }
+.ct-session { padding-bottom: calc(96px + var(--cx-dock-h)); }
 .ct-session-head { align-items: flex-end; padding: 14px 16px 12px; border-bottom: 0; }
 .ct-session-title b {
   font-family: var(--cx-display);
@@ -251,7 +251,7 @@ html #compound-train .cx-title { margin: 0 0 4px; }
 .ct-add { border-radius: 20px; }
 .ct-type { bottom: 0; border-top: 0; padding-bottom: calc(var(--cx-dock-h) + 2px); }
 .ct-type input { border-radius: 999px; background: var(--cx-raise); border-color: var(--cx-line); padding: 12px 18px; }
-.ct-rest { bottom: calc(var(--cx-dock-h) + 70px); background: var(--cx-amber); border-color: var(--cx-amber); color: #1F1400; border-radius: 999px; }
+.ct-rest { bottom: calc(var(--cx-dock-h) + 12px); background: var(--cx-amber); border-color: var(--cx-amber); color: #1F1400; border-radius: 999px; }
 .ct-rest-bar { background: rgba(0, 0, 0, .1); }
 .ct-rest-label { color: #1F1400; font-weight: 800; }
 .ct-rest-btns button { border: 0 !important; background: rgba(0, 0, 0, .12) !important; border-radius: 999px; color: #1F1400 !important; }
@@ -443,3 +443,8 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 #compound-train .ct-card { padding: 16px; }
 #compound-train .ct-card-head { margin-bottom: 12px; }
 #compound-train .ct-target { margin-bottom: 12px; }
+
+/* Tap ticks (haptics.js): invisible switch covering the button */
+.cx-tick-host, button:has(> .cx-tick) { position: relative; }
+.cx-tick { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; z-index: 1; }
+button:disabled > .cx-tick { display: none; }
