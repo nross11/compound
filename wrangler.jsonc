@@ -15,6 +15,11 @@
       "migrations_dir": "migrations"
     }
   ],
+  // Rest-over push alerts: one alarm per user (push.js).
+  "durable_objects": {
+    "bindings": [{ "name": "REST_ALARM", "class_name": "RestAlarm" }]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RestAlarm"] }],
   "vars": {
     // Public by design: Google sign-in client IDs are not secrets.
     "GOOGLE_CLIENT_ID": "331747790926-5g1ijl2ooerpgrpqeln26b1t1bthagbv.apps.googleusercontent.com"
@@ -30,6 +35,9 @@
         "migrations_dir": "migrations"
       }
     ],
+    "durable_objects": {
+      "bindings": [{ "name": "REST_ALARM", "class_name": "RestAlarm" }]
+    },
     "vars": {
       "GOOGLE_CLIENT_ID": "331747790926-5g1ijl2ooerpgrpqeln26b1t1bthagbv.apps.googleusercontent.com"
     }

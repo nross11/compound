@@ -3,6 +3,9 @@
 // Static files are served by the assets binding; only /api/* reaches this code.
 
 import Anthropic from "@anthropic-ai/sdk";
+import { handlePushApi, RestAlarm } from "./push.js";
+
+export { RestAlarm };
 
 const SESSION_COOKIE = "hl_session";
 const SESSION_DAYS = 180;
@@ -65,6 +68,11 @@ async function handleApi(request, env, url) {
 
   const user = await currentUser(request, env);
   if (!user) return json({ error: "signed_out" }, 401);
+
+  if (pathname.startsWith("/api/push/") || pathname === "/api/rest") {
+    const res = await handlePushApi(request, env, url, user);
+    if (res) return res;
+  }
 
   if (pathname === "/api/ai/status" && method === "GET") {
     return json({ enabled: aiConfigured(env), dailyLimit: aiDailyLimit(env) });

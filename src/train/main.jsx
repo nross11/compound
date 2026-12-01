@@ -7,6 +7,7 @@ import {
   workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
   weekStart, agoDate, restFor, fmtRest, weightStep,
 } from "./data.js";
+import { initRestPush, canAskForAlerts, enableAlerts, syncRestAlert } from "./restpush.js";
 
 const REST_CHOICES = [20, 30, 45, 60, 90, 120, 150, 180];
 
@@ -124,9 +125,16 @@ function primeAudio() {
   } catch (e) {}
 }
 
+const BellIcon = () => (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style={{ display: "block" }}>
+    <path d="M6 9a6 6 0 0 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9" /><path d="M10 20.5a2.2 2.2 0 0 0 4 0" />
+  </svg>
+);
+
 function RestTimer({ rest, setRest }) {
   const now = useNow(!!rest);
   const fired = useRef(null);
+  const [, setAsked] = useState(0);
   if (!rest) return null;
   const left = Math.ceil((rest.until - now) / 1000);
   if (left <= 0 && fired.current !== rest.until) { fired.current = rest.until; beep(); }
@@ -140,6 +148,12 @@ function RestTimer({ rest, setRest }) {
         {!done && <button class="cx-tick-host" onClick={() => setRest({ ...rest, until: rest.until - 15000 })}>−15<Tick /></button>}
         {!done && <button class="cx-tick-host" onClick={() => setRest({ ...rest, until: rest.until + 15000, total: rest.total + 15 })}>+15<Tick /></button>}
         <button class="cx-tick-host" onClick={() => setRest(null)}>{done ? "OK" : "Skip"}<Tick /></button>
+        {!done && canAskForAlerts() && (
+          <button class="ct-rest-bell" aria-label="Notify me when rest is over"
+            onClick={() => enableAlerts().then((ok) => { if (ok) syncRestAlert(rest); setAsked((n) => n + 1); })}>
+            <BellIcon />
+          </button>
+        )}
       </div>
     </div>
   );
@@ -434,6 +448,9 @@ function Session({ data, workout, onDone }) {
   const live = !workout.closed;
   const now = useNow(live && !workout.end);
   const [rest, setRest] = useState(null);
+  // Ask the server to push "Rest over" (the page sleeps when the phone locks).
+  useEffect(() => { syncRestAlert(rest); }, [rest && rest.until]);
+  useEffect(() => () => syncRestAlert(null), []);
   const [menu, setMenu] = useState(null);
   const [picker, setPicker] = useState(null); // { mode: "add" } | { mode: "swap", name }
   const [historyFor, setHistoryFor] = useState(null);
@@ -722,6 +739,8 @@ document.addEventListener("focusout", (e) => {
 });
 
 // ---------- mounting into the app's Train tab ----------
+
+initRestPush();
 
 function mount() {
   const el = document.getElementById("compound-train");

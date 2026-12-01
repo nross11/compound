@@ -258,6 +258,7 @@ html #compound-train .cx-title { margin: 0 0 4px; }
 .ct-rest-bar { background: rgba(0, 0, 0, .1); }
 .ct-rest-label { color: #1F1400; font-weight: 800; }
 .ct-rest-btns button { border: 0 !important; background: rgba(0, 0, 0, .12) !important; border-radius: 999px; color: #1F1400 !important; }
+.ct-rest-btns .ct-rest-bell { display: grid; place-items: center; padding: 6px 9px; }
 .ct-rest-done { background: var(--cx-orange); border-color: var(--cx-orange); }
 .ct-tpl { border-radius: 20px; border-color: transparent !important; }
 .ct-tpl b { font-family: var(--cx-display); font-weight: 900; font-size: 24px; text-transform: uppercase; line-height: 1; }
