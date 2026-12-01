@@ -488,7 +488,7 @@ function Session({ data, workout, onDone }) {
             onLogged={onLogged} onMenu={() => setMenu({ name: n, index: i })} onSwap={() => setPicker({ mode: "swap", name: n })} onHistory={() => setHistoryFor(n)} live
             done={(workout.done || []).includes(n)} onDoneToggle={live ? () => toggleDone(n) : null} />
         ))}
-        <button class="ct-add" onClick={() => setPicker({ mode: "add" })}>+ Add exercise</button>
+        <button class="ct-add" onClick={() => setPicker({ mode: "add" })}><span class="ct-add-plus" aria-hidden="true">+</span> Add exercise</button>
       </div>
 
       <RestTimer rest={rest} setRest={setRest} />

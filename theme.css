@@ -248,7 +248,10 @@ html #compound-train .cx-title { margin: 0 0 4px; }
 .ct-stepper { border-radius: 14px; background: var(--cx-raise); border-color: var(--cx-line); }
 .ct-step-field input { font-family: var(--cx-display); font-weight: 900; font-size: 26px; }
 .ct-log { border-radius: 14px; color: var(--cx-orange-ink) !important; }
-.ct-add { border-radius: 20px; }
+/* "+ Add exercise": dashed empty slot, matching the Freestyle tile */
+#compound-train .ct-add { display: flex; align-items: center; justify-content: center; gap: 4px; width: 100%; padding: 16px 14px; border-radius: 20px; border: 3px dashed var(--cx-line-2) !important; background: transparent !important; color: var(--cx-mute) !important; font-family: var(--cx-display); font-weight: 900; font-size: 26px; line-height: 1; text-transform: uppercase; letter-spacing: .01em; }
+#compound-train .ct-add-plus { color: var(--cx-orange); }
+#compound-train .ct-add:active { background: var(--cx-raise) !important; }
 .ct-type { bottom: 0; border-top: 0; padding-bottom: calc(var(--cx-dock-h) + 2px); }
 .ct-type input { border-radius: 999px; background: var(--cx-raise); border-color: var(--cx-line); padding: 12px 18px; }
 .ct-rest { bottom: calc(var(--cx-dock-h) + 12px); background: var(--cx-amber); border-color: var(--cx-amber); color: #1F1400; border-radius: 999px; }
