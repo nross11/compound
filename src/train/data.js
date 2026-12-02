@@ -89,6 +89,24 @@ export function score(set) {
   return set.weight * (1 + set.reps / 30);
 }
 
+// Rep formulas like Epley are only reliable up to about 10-12 reps
+// (Reynolds et al. 2006), so the progress chart leaves out weighted sets
+// above this, the same cutoff Boostcamp and StrongLifts use.
+export const CHART_MAX_REPS = 12;
+
+// A set's chart value, or null when it's a weighted set over the cutoff.
+export function chartScore(set) {
+  if (set.unit !== "sec" && set.weight && set.reps > CHART_MAX_REPS) return null;
+  return score(set);
+}
+
+// Pounds moved (sets × reps × weight) across weighted sets; 0 if none.
+export function volume(sets) {
+  let t = 0;
+  for (const s of sets || []) if (s.unit !== "sec" && s.weight) t += s.reps * s.weight;
+  return t;
+}
+
 // Past sessions with this exercise, newest first, excluding one workout.
 export function exerciseHistory(data, name, excludeId) {
   const out = [];
