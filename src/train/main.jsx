@@ -272,10 +272,11 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
         <ol class="ct-sets">
           {sets.map((s, i) => (
             <li key={s.id}>
-              <button class="ct-set" onClick={() => setEditing(s)}>
+              <button class="ct-set" onClick={() => setEditing(s)} aria-label={"Set " + (i + 1) + ": " + (s.unit === "sec" ? s.reps + " sec" : fmtSet(s)) + ". Edit or delete"}>
                 <span class="ct-set-n">{i + 1}</span>
                 <span>{s.unit === "sec" ? s.reps + " sec" : fmtSet(s)}</span>
                 {prIds.has(s.id) && <span class="ct-pr">PR</span>}
+                <span class="ct-set-go" aria-hidden="true">›</span>
               </button>
             </li>
           ))}
