@@ -78,6 +78,8 @@
 .ct-best { color: var(--ct-faint); }
 .ct-sets { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 4px; }
 .ct-set { width: 100%; display: flex; align-items: center; gap: 10px; padding: 7px 8px; border-radius: 8px; background: rgba(94, 234, 212, .07) !important; text-align: left; font-variant-numeric: tabular-nums; }
+.ct-set-go { margin-left: auto; color: var(--ct-dim); font-size: 22px; font-weight: 700; line-height: 1; padding-right: 2px; }
+.ct-pr ~ .ct-set-go { margin-left: 4px; }
 .ct-set-n { width: 20px; height: 20px; border-radius: 50%; background: var(--ct-good); color: #042f2e; font-size: 11px; font-weight: 700; display: inline-flex; align-items: center; justify-content: center; flex: none; }
 .ct-pr { margin-left: auto; font-size: 10px; font-weight: 700; color: var(--ct-accent-ink); background: var(--ct-accent); border-radius: 4px; padding: 1px 5px; }
 .ct-entry { display: flex; gap: 6px; align-items: stretch; }
