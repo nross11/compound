@@ -4,7 +4,7 @@ import { h, render, Fragment } from "preact";
 import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import {
   MUSCLES, read, write, uid, todayIso, niceDate, sortedWorkouts, openWorkout, exerciseInfo, isTimed,
-  workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
+  workoutExercises, templateName, score, chartScore, volume, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
   weekStart, agoDate, restFor, fmtRest, weightStep,
 } from "./data.js";
 
@@ -390,7 +390,14 @@ function ExercisePicker({ data, title, exclude, prefer, onPick, onClose }) {
 function ExerciseHistory({ data, name, onClose }) {
   const history = exerciseHistory(data, name, null);
   const best = bestSet(history);
-  const points = history.slice(0, 20).reverse().map((h) => Math.max(...h.sets.map(score)));
+  // One dot per session: its best set, skipping sessions with only
+  // high-rep weighted sets (see CHART_MAX_REPS).
+  const points = history.slice(0, 20).reverse()
+    .map((h) => h.sets.map(chartScore).filter((v) => v !== null))
+    .filter((vals) => vals.length)
+    .map((vals) => Math.max(...vals));
+  const weighted = history.some((h) => h.sets.some((s) => s.unit !== "sec" && s.weight));
+  const timed = isTimed(data, name);
   const info = exerciseInfo(data, name);
   const setMuscle = (m) => save((d) => { const e = d.exercises.find((x) => x.name === name); if (e) e.muscle = m || null; });
   return (
@@ -406,10 +413,14 @@ function ExerciseHistory({ data, name, onClose }) {
             </select>
           </label>
         </div>
-        {points.length > 1 && <Spark points={points} />}
+        {points.length > 1 && <Spark points={points} label={weighted ? "Est. max · lb · sets of 12 reps or fewer" : timed ? "Best hold · sec" : "Best set · reps"} />}
         <ul class="ct-hist">
           {history.map((hh) => (
-            <li key={hh.id}><span class="ct-hist-date">{niceDate(hh.date)}</span><span>{fmtSets(hh.sets)}</span></li>
+            <li key={hh.id}>
+              <span class="ct-hist-date">{niceDate(hh.date)}</span>
+              <span class="ct-hist-sets">{fmtSets(hh.sets)}</span>
+              {volume(hh.sets) > 0 && <span class="ct-hist-moved">{volume(hh.sets).toLocaleString("en-US")} lb</span>}
+            </li>
           ))}
           {!history.length && <li class="ct-dim">No sets logged yet.</li>}
         </ul>
@@ -418,14 +429,38 @@ function ExerciseHistory({ data, name, onClose }) {
   );
 }
 
-function Spark({ points }) {
-  const w = 300, hgt = 60, min = Math.min(...points), max = Math.max(...points), span = max - min || 1;
-  const xy = points.map((p, i) => [(i / (points.length - 1)) * (w - 8) + 4, hgt - 6 - ((p - min) / span) * (hgt - 12)]);
+// Ticks at a round step so the side labels read cleanly.
+function ticksFor(min, max) {
+  const span = Math.max(max - min, 1);
+  const step = [1, 2, 5, 10, 20, 25, 50, 100, 200, 250, 500].find((st) => span / st <= 3) || 1000;
+  const lo = Math.floor(min / step) * step, hi = Math.ceil(max / step) * step;
+  const out = [];
+  for (let t = lo; t <= hi + 1e-9; t += step) out.push(t);
+  if (out.length < 2) out.push(lo + step);
+  return out;
+}
+
+function Spark({ points, label }) {
+  const w = 340, hgt = 96, left = 28, right = 8, top = 8, bottom = 8;
+  const ticks = ticksFor(Math.min(...points), Math.max(...points));
+  const lo = ticks[0], hi = ticks[ticks.length - 1];
+  const x = (i) => left + 6 + (i / (points.length - 1)) * (w - left - right - 12);
+  const y = (v) => top + (hgt - top - bottom) * (1 - (v - lo) / (hi - lo));
+  const xy = points.map((p, i) => [x(i), y(p)]);
   return (
-    <svg class="ct-spark" viewBox={`0 0 ${w} ${hgt}`} role="img" aria-label="Best set per session, oldest to newest">
-      <polyline points={xy.map((p) => p.join(",")).join(" ")} fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-      {xy.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={i === xy.length - 1 ? 3.5 : 2} fill="currentColor" />)}
-    </svg>
+    <div class="ct-chart">
+      <div class="ct-chart-label">{label}</div>
+      <svg class="ct-spark" viewBox={`0 0 ${w} ${hgt}`} role="img" aria-label={label + ", oldest to newest"}>
+        {ticks.map((t) => (
+          <g key={t}>
+            <line class="ct-spark-grid" x1={left} x2={w - right} y1={y(t)} y2={y(t)} />
+            <text class="ct-spark-tick" x={left - 6} y={y(t) + 3.5} text-anchor="end">{fmtWeight(t)}</text>
+          </g>
+        ))}
+        <polyline points={xy.map((p) => p.join(",")).join(" ")} fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" />
+        {xy.map((p, i) => <circle key={i} cx={p[0]} cy={p[1]} r={i === xy.length - 1 ? 4.5 : 2.6} fill="currentColor" />)}
+      </svg>
+    </div>
   );
 }
 
