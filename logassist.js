@@ -132,7 +132,23 @@
     if (title) b.title = title;
     // Keep focus (and the phone keyboard) on the entry box.
     b.addEventListener("mousedown", function (ev) { ev.preventDefault(); });
-    b.addEventListener("click", onTap);
+    // A press that slides off the chip (or into a sideways scroll) is not a tap.
+    // No haptic switch here: iOS lets a finger drag a switch, so it swallowed
+    // the strip's sideways scroll and fired on release after sliding away.
+    var start = null, moved = false;
+    b.addEventListener("pointerdown", function (ev) { start = { x: ev.clientX, y: ev.clientY }; moved = false; });
+    b.addEventListener("pointermove", function (ev) {
+      if (start && Math.abs(ev.clientX - start.x) + Math.abs(ev.clientY - start.y) > 10) moved = true;
+    });
+    b.addEventListener("pointercancel", function () { moved = true; });
+    b.addEventListener("click", function (ev) {
+      var r = b.getBoundingClientRect();
+      var off = ev.detail && (ev.clientX < r.left || ev.clientX > r.right || ev.clientY < r.top || ev.clientY > r.bottom);
+      var skip = moved || off;
+      start = null; moved = false;
+      if (skip) return;
+      onTap(ev);
+    });
     return b;
   }
 

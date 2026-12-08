@@ -173,10 +173,51 @@ export function agoDate(iso) {
   return new Date(y, m - 1, d).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 
+// Default rest and weight step live in the log's settings (Settings > Training),
+// so they follow the account. Older devices kept them per device; that value
+// is used until one is set in Settings.
+export function restDefault(data) {
+  const v = data && data.settings && data.settings.restSec;
+  return typeof v === "number" ? v : pref("restSec", 90);
+}
+export function weightStep(data) {
+  const v = data && data.settings && data.settings.weightStep;
+  return typeof v === "number" && v > 0 ? v : pref("weightStep", 5);
+}
+
 // Rest between sets for one exercise: its own setting, else the default.
 export function restFor(data, name) {
   const r = exerciseInfo(data, name).rest;
-  return typeof r === "number" ? r : pref("restSec", 90);
+  return typeof r === "number" ? r : restDefault(data);
+}
+
+// Tidy a typed exercise name: trim and collapse spaces.
+export function cleanName(name) {
+  return String(name || "").trim().replace(/\s+/g, " ");
+}
+
+// How many past workouts and templates use an exercise (for the rename note).
+export function exerciseUsage(data, name) {
+  const workouts = Object.values(data.workouts || {}).filter((w) => (w.sets || []).some((s) => s.exercise === name)).length;
+  const templates = (data.templates || []).filter((t) => (t.exercises || []).includes(name)).map((t) => t.name);
+  return { workouts, templates };
+}
+
+// Rename an exercise everywhere it's referenced by name: the exercise list,
+// every logged set, workout order and done lists, templates, and the Fitbod
+// import map. Call inside write().
+export function renameExercise(d, from, to) {
+  if (!from || !to || from === to) return;
+  for (const e of d.exercises || []) if (e.name === from) e.name = to;
+  for (const w of Object.values(d.workouts || {})) {
+    for (const s of w.sets || []) if (s.exercise === from) s.exercise = to;
+    if (Array.isArray(w.order)) w.order = w.order.map((n) => (n === from ? to : n));
+    if (Array.isArray(w.done)) w.done = w.done.map((n) => (n === from ? to : n));
+  }
+  for (const t of d.templates || []) if (Array.isArray(t.exercises)) t.exercises = t.exercises.map((n) => (n === from ? to : n));
+  if (d.fitbodMap && typeof d.fitbodMap === "object") {
+    for (const k of Object.keys(d.fitbodMap)) if (d.fitbodMap[k] === from) d.fitbodMap[k] = to;
+  }
 }
 
 export function fmtRest(secs) {

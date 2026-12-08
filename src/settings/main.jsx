@@ -5,7 +5,11 @@
 // - window.__compoundOpenSettings() / __compoundCloseSettings(): the Settings tab (tab bar in app.js)
 // Settings live in the log's `settings` object, next to the app's own goals.
 import { h, render, Fragment } from "preact";
-import { useState, useMemo, useEffect } from "preact/hooks";
+import { useState, useMemo, useEffect, useRef } from "preact/hooks";
+import {
+  MUSCLES, read as readTrain, write as writeTrain, exerciseHistory, bestSet, fmtSet, fmtSets, niceDate,
+  restDefault, weightStep, fmtRest, cleanName, exerciseUsage, renameExercise,
+} from "../train/data.js";
 
 const KEY = "foodlog:v5";
 const LOCAL_BACKUP = "healthlog:local-backup";
@@ -166,6 +170,216 @@ function Targets({ t, s, set }) {
   );
 }
 
+
+// ---------- Training: default rest, weight step, exercises ----------
+// These save as soon as you tap (no Save button). The app's own copy of the
+// log is stale until the page reloads, so leaving Settings after a change
+// reloads into the tab you picked (see __compoundCloseSettings).
+
+const DEFAULT_RESTS = [0, 60, 90, 120, 150, 180];
+const EXERCISE_RESTS = [20, 30, 45, 60, 90, 120, 150, 180];
+const STEPS = [1, 2.5, 5, 10];
+let trainingChanged = false;
+
+function saveTraining(mutate) {
+  trainingChanged = true;
+  writeTrain(mutate);
+}
+function restLabel(secs) { return secs ? fmtRest(secs) : "Off"; }
+// "0:20" for under a minute, so every chip reads as a time.
+function restChip(secs) { return secs ? Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") : "Off"; }
+
+function TrainingSection({ onExercises }) {
+  const [, tick] = useState(0);
+  const [open, setOpen] = useState(null); // "rest" | "step" | null
+  const data = readTrain();
+  const rest = restDefault(data), step = weightStep(data);
+  const setSetting = (patch) => {
+    saveTraining((d) => { d.settings = Object.assign({}, d.settings || {}, patch); });
+    setOpen(null);
+    tick((n) => n + 1);
+  };
+  return (
+    <Fragment>
+      <h3 class="cs-section">Training</h3>
+      <div class="cs-tr-tiles">
+        <button type="button" class={"cs-tr-tile" + (open === "rest" ? " open" : "")} aria-expanded={open === "rest"} onClick={() => setOpen(open === "rest" ? null : "rest")}>
+          <b>{restLabel(rest)}</b><span>Default rest between sets</span>
+        </button>
+        <button type="button" class={"cs-tr-tile" + (open === "step" ? " open" : "")} aria-expanded={open === "step"} onClick={() => setOpen(open === "step" ? null : "step")}>
+          <b>{step}<small>LB</small></b><span>Weight step</span>
+        </button>
+      </div>
+      {open === "rest" && (
+        <div class="cs-tr-chips" role="group" aria-label="Default rest between sets">
+          {DEFAULT_RESTS.map((x) => <button type="button" key={x} class={"cs-tr-chip" + (x === rest ? " on" : "")} onClick={() => setSetting({ restSec: x })}>{restChip(x)}</button>)}
+        </div>
+      )}
+      {open === "step" && (
+        <div class="cs-tr-chips" role="group" aria-label="Weight buttons step by">
+          {STEPS.map((x) => <button type="button" key={x} class={"cs-tr-chip" + (x === step ? " on" : "")} onClick={() => setSetting({ weightStep: x })}>{x}<small>LB</small></button>)}
+        </div>
+      )}
+      <button type="button" class="cs-tr-ex" onClick={onExercises}>
+        <span><b>Exercises</b><span>{(data.exercises || []).length} · browse, add, edit</span></span>
+        <i aria-hidden="true">›</i>
+      </button>
+    </Fragment>
+  );
+}
+
+function ExerciseList({ onOpen, onNew }) {
+  const data = readTrain();
+  const [q, setQ] = useState("");
+  const all = (data.exercises || []).slice().sort((a, b) => a.name.localeCompare(b.name));
+  const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const list = all.filter((e) => words.every((w) => e.name.toLowerCase().includes(w)));
+  const groups = [...MUSCLES, "Other"].map((m) => ({
+    muscle: m,
+    items: list.filter((e) => (m === "Other" ? !MUSCLES.includes(e.muscle) : e.muscle === m)),
+  })).filter((g) => g.items.length);
+  return (
+    <Fragment>
+      <input class="cs-tr-search" type="search" placeholder={"Search " + all.length + " exercises"} value={q} onInput={(e) => setQ(e.target.value)} aria-label="Search exercises" />
+      <ul class="cs-tr-list">
+        {groups.map((g) => (
+          <Fragment key={g.muscle}>
+            <li class="cs-tr-group">{g.muscle}</li>
+            {g.items.map((e) => (
+              <li key={e.name}><button type="button" onClick={() => onOpen(e.name)}><span>{e.name}</span><i aria-hidden="true">›</i></button></li>
+            ))}
+          </Fragment>
+        ))}
+        {!list.length && <li class="cs-note cs-tr-empty">No exercise matches “{q.trim()}”. <button type="button" class="cs-tr-inline" onClick={() => onNew(q)}>Add it</button></li>}
+      </ul>
+    </Fragment>
+  );
+}
+
+function renameNote({ workouts, templates }) {
+  const parts = [];
+  if (workouts) parts.push("your " + workouts + " past " + (workouts === 1 ? "session" : "sessions"));
+  if (templates.length) parts.push("the " + templates.join(", ") + (templates.length === 1 ? " template" : " templates"));
+  if (!parts.length) return "Nothing is logged under this name yet, so only the name changes.";
+  const text = parts.join(" and ");
+  return text[0].toUpperCase() + text.slice(1) + (workouts + templates.length === 1 ? " moves" : " move") + " to the new name. Nothing is lost.";
+}
+
+function MuscleGrid({ value, onChange, none, disabled, half, label }) {
+  return (
+    <div class="cs-tr-grid" role="group" aria-label={label}>
+      {none && <button type="button" class={"cs-tr-m cs-tr-none" + (!value ? " on" : "")} aria-pressed={!value} onClick={() => onChange(null)}>None</button>}
+      {MUSCLES.map((m) => (
+        <button type="button" key={m} disabled={m === disabled} aria-pressed={value === m}
+          class={"cs-tr-m" + (value === m ? (half ? " half" : " on") : "")} onClick={() => onChange(m)}>{m}</button>
+      ))}
+    </div>
+  );
+}
+
+// Edit an existing exercise (name, muscle, secondary, its own rest) with its
+// history below, or add a new one (name, lift or hold, muscle, secondary).
+function ExerciseEditor({ name, isNew, startName, onDone, setDirtyGuard }) {
+  const data = readTrain();
+  const ex = isNew ? null : (data.exercises || []).find((e) => e.name === name);
+  const [nm, setNm] = useState(isNew ? cleanName(startName || "") : name);
+  const [muscle, setMuscle] = useState(ex ? ex.muscle || null : null);
+  const [secondary, setSecondary] = useState(ex ? ex.secondary || null : null);
+  const [rest, setRest] = useState(ex && typeof ex.rest === "number" ? ex.rest : null);
+  const [timed, setTimed] = useState(false);
+  const [err, setErr] = useState(null);
+  const nameRef = useRef(null);
+  useEffect(() => { if (isNew && nameRef.current) nameRef.current.focus(); }, []);
+
+  const clean = cleanName(nm);
+  const renamed = !isNew && clean && clean !== name;
+  const dirty = isNew ? !!clean : (renamed || muscle !== (ex.muscle || null) || secondary !== (ex.secondary || null) || rest !== (typeof ex.rest === "number" ? ex.rest : null));
+  setDirtyGuard(dirty);
+  const usage = useMemo(() => (renamed ? exerciseUsage(data, name) : null), [renamed]);
+  const history = useMemo(() => (isNew ? [] : exerciseHistory(data, name, null)), [name]);
+  const best = bestSet(history);
+  const def = restDefault(data);
+
+  const pickMuscle = (m) => { setMuscle(m); if (secondary === m) setSecondary(null); };
+  const save = () => {
+    if (!clean) { setErr("Give it a name."); return; }
+    const clash = (data.exercises || []).find((e) => e.name.toLowerCase() === clean.toLowerCase() && e.name !== name);
+    if (clash) { setErr("There's already an exercise called “" + clash.name + "”."); return; }
+    saveTraining((d) => {
+      if (isNew) {
+        d.exercises.push({ name: clean, muscle: muscle || null, secondary: secondary || null, ...(timed ? { timed: true } : {}) });
+        return;
+      }
+      const e = d.exercises.find((x) => x.name === name);
+      if (!e) return;
+      e.muscle = muscle || null;
+      e.secondary = secondary || null;
+      if (rest === null) delete e.rest; else e.rest = rest;
+      if (renamed) renameExercise(d, name, clean);
+    });
+    setDirtyGuard(false);
+    onDone();
+  };
+
+  return (
+    <Fragment>
+      <label class="cs-tr-lab" for="cs-tr-name">Name</label>
+      <div class="cs-tr-namewrap" data-value={(nm || "New exercise") + " "}>
+        <textarea id="cs-tr-name" ref={nameRef} class="cs-tr-name" rows={1} value={nm} placeholder="New exercise"
+          onInput={(e) => { setNm(e.target.value.replace(/\n/g, "")); setErr(null); }}
+          onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); e.target.blur(); } }} />
+      </div>
+      {err && <p class="cs-status cs-bad" role="alert">{err}</p>}
+      {renamed && usage && (
+        <p class="cs-tr-note">
+          {renameNote(usage)}
+        </p>
+      )}
+
+      {isNew && (
+        <Fragment>
+          <h3 class="cs-section">Type · can't change later</h3>
+          <div class="cs-tr-kind" role="group" aria-label="Type">
+            <button type="button" class={!timed ? "on" : ""} aria-pressed={!timed} onClick={() => setTimed(false)}><b>Lift</b><span>Reps × weight</span></button>
+            <button type="button" class={timed ? "on" : ""} aria-pressed={timed} onClick={() => setTimed(true)}><b>Hold</b><span>Seconds, with a timer</span></button>
+          </div>
+        </Fragment>
+      )}
+
+      <h3 class="cs-section">Muscle</h3>
+      <MuscleGrid label="Muscle" value={muscle} onChange={pickMuscle} />
+      <h3 class="cs-section">Secondary · counts as half a set</h3>
+      <MuscleGrid label="Secondary muscle" value={secondary} onChange={setSecondary} none half disabled={muscle} />
+
+      {!isNew && (
+        <Fragment>
+          <h3 class="cs-section">Rest between sets</h3>
+          <div class="cs-tr-chips" role="group" aria-label={"Rest for " + name}>
+            <button type="button" class={"cs-tr-chip cs-tr-def" + (rest === null ? " on" : "")} onClick={() => setRest(null)}>Default {restChip(def)}</button>
+            {EXERCISE_RESTS.map((x) => <button type="button" key={x} class={"cs-tr-chip" + (rest === x ? " on" : "")} onClick={() => setRest(x)}>{restChip(x)}</button>)}
+          </div>
+
+          <h3 class="cs-section">History</h3>
+          <div class="cs-tr-stats">
+            <div><b>{history.length}</b><span>{history.length === 1 ? "Session" : "Sessions"}</span></div>
+            <div><b class="amber">{best ? fmtSet(best).replace(/ lb$/, "") : "—"}</b><span>Best set</span></div>
+          </div>
+          <ul class="cs-tr-hist">
+            {history.map((hh) => <li key={hh.id}><span>{niceDate(hh.date)}</span><span>{fmtSets(hh.sets)}</span></li>)}
+            {!history.length && <li class="cs-note">No sets logged yet.</li>}
+          </ul>
+        </Fragment>
+      )}
+
+      {(dirty || isNew) && (
+        <div class="cs-tr-savebar">
+          <button type="button" class="cs-tr-save" disabled={!clean} onClick={save}>{isNew ? "Add exercise" : "Save"}</button>
+        </div>
+      )}
+    </Fragment>
+  );
+}
+
 // ---------- backup ----------
 
 async function copyText(text) {
@@ -288,61 +502,136 @@ function dayName(ymd) {
   return diff === 0 ? "today" : diff === 1 ? "yesterday" : d.toLocaleDateString([], { month: "short", day: "numeric" });
 }
 
+// The Shortcut is shared once from iCloud; its link comes from the server
+// (STEPS_SHORTCUT_URL). It's run by name, so the name must match.
+const SHORTCUT_NAME = "Compound Steps";
+function runShortcut() {
+  // The Shortcut sends to the address it's given, so Test and Sync now work
+  // from the preview too. Run by its automation, it uses the main address.
+  location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT_NAME) +
+    "&input=text&text=" + encodeURIComponent(location.origin);
+}
+
+function Step({ n, done, title, children }) {
+  return (
+    <div class={"cs-ss-step" + (done ? " done" : "")}>
+      <span class="cs-ss-num" aria-hidden="true">{done ? "✓" : n}</span>
+      <div class="cs-ss-body"><b>{title}</b>{children}</div>
+    </div>
+  );
+}
+
 function StepsSync() {
   const [info, setInfo] = useState(null);
   const [key, setKey] = useState(null);
   const [msg, setMsg] = useState(null);
   const [busy, setBusy] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const [waiting, setWaiting] = useState(false);
 
   const call = (method) => fetch("/api/steps/key", { method, credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
     .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
-  const load = () => call("GET").then(setInfo).catch(() => setInfo({ error: true }));
+  const load = () => call("GET").then((r) => { setInfo(r); return r; }).catch(() => setInfo({ error: true }));
   useEffect(() => { load(); }, []);
+  // Coming back from Shortcuts: check whether steps arrived.
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
 
-  const makeKey = async () => {
+  const start = async () => {
     setBusy(true); setMsg(null); setConfirmOff(false);
-    try { const r = await call("POST"); setKey(r.key); await load(); }
-    catch (e) { setMsg("Couldn't make a key. Check your connection and try again."); }
+    try { const r = await call("POST"); setKey(r.key); setSetup(true); await load(); }
+    catch (e) { setMsg("Couldn't start setup. Check your connection and try again."); }
     setBusy(false);
   };
+  const getShortcut = async () => {
+    const copied = key ? await copyText(key) : false;
+    setMsg(copied ? "Key copied. When Shortcuts asks for it, paste it." : "Couldn't copy the key. Copy it from the box below first.");
+    if (copied && info && info.shortcutUrl) location.href = info.shortcutUrl;
+  };
+  const test = () => { setWaiting(true); setMsg(null); runShortcut(); };
   const turnOff = async () => {
     if (!confirmOff) { setConfirmOff(true); return; }
     setBusy(true);
-    try { await call("DELETE"); setKey(null); setConfirmOff(false); setMsg("Turned off. The Shortcut's key no longer works."); await load(); }
+    try { await call("DELETE"); setKey(null); setSetup(false); setConfirmOff(false); setMsg("Turned off. The Shortcut's key no longer works."); await load(); }
     catch (e) { setMsg("Couldn't turn it off. Try again."); }
     setBusy(false);
   };
-  const copy = async (text, what) => setMsg((await copyText(text)) ? what + " copied." : "Couldn't copy. Select it and copy by hand.");
 
   if (!info) return <div class="cs-card"><p class="cs-note">Loading…</p></div>;
   if (info.error) return <div class="cs-card"><p class="cs-note">Steps sync needs a connection. Try again when you're online.</p></div>;
+
+  const last = info.last;
+  const synced = !!last && (!key || last.at > (info.createdAt || 0));
+  const lastLine = last && <p class="cs-status" role="status">Last sync {when(last.at)}: <b>{last.steps.toLocaleString()}</b> steps for {dayName(last.date)}.</p>;
+
+  // Connected and not re-running setup: a short status card.
+  if (info.hasKey && synced && !setup) {
+    return (
+      <div class="cs-card cs-backup">
+        {lastLine}
+        {msg && <p class="cs-status" role="status">{msg}</p>}
+        <div class="cs-btn-row">
+          <button type="button" class="cs-btn-secondary" onClick={test}>Sync now</button>
+          <button type="button" class="cs-btn-secondary" onClick={() => setSetup(true)}>Set up again</button>
+        </div>
+        <p class="cs-note">Sync now opens Shortcuts for a moment. Come back here to see the new count.</p>
+        <button type="button" class={confirmOff ? "cs-btn-danger" : "cs-btn-link"} disabled={busy} onClick={turnOff}>{confirmOff ? "Tap again to turn off steps sync" : "Turn off steps sync"}</button>
+      </div>
+    );
+  }
+
+  if (!info.hasKey) {
+    return (
+      <div class="cs-card cs-backup">
+        <p class="cs-note">Your iPhone can send your steps from Apple Health to Compound every day, using a Shortcut. Setup takes about two minutes.</p>
+        {msg && <p class="cs-status" role="status">{msg}</p>}
+        <button type="button" class="cs-btn-primary" disabled={busy} onClick={start}>{busy ? "Starting…" : "Connect iPhone steps"}</button>
+      </div>
+    );
+  }
+
+  // The guided setup: three steps.
   return (
     <div class="cs-card cs-backup">
-      <p class="cs-note">An iPhone Shortcut can read your steps from Apple Health and send them here. It uses its own key, which you can turn off at any time.</p>
-      {info.hasKey && !key && (
-        <p class="cs-status" role="status">
-          {info.last ? <Fragment>Last sync {when(info.last.at)}: <b>{info.last.steps.toLocaleString()}</b> steps for {dayName(info.last.date)}.</Fragment>
-            : info.lastUsedAt ? <Fragment>Last sync {when(info.lastUsedAt)}.</Fragment> : "Key made, but the Shortcut hasn't sent anything yet."}
-        </p>
-      )}
-      {key && (
-        <Fragment>
-          <p class="cs-note"><b>Your key.</b> It's shown only once. Paste it into the Shortcut, and don't share it.</p>
-          <textarea class="cs-textarea" readOnly rows={2} value={key} onFocus={(e) => e.target.select()} aria-label="Steps sync key" />
-          <div class="cs-btn-row">
-            <button type="button" class="cs-btn-secondary" onClick={() => copy(key, "Key")}>Copy key</button>
-            <button type="button" class="cs-btn-secondary" onClick={() => copy(info.pushUrl, "Address")}>Copy address</button>
-          </div>
-          <p class="cs-note">Address: {info.pushUrl}</p>
-        </Fragment>
-      )}
+      <Step n={1} done={synced} title="Add the Shortcut">
+        {key ? (
+          <Fragment>
+            <p class="cs-note">This copies your personal key and opens the Compound Steps Shortcut. Tap <b>Add Shortcut</b>, then paste the key when it asks.</p>
+            {info.shortcutUrl
+              ? <button type="button" class="cs-btn-primary" onClick={getShortcut}>Copy key and get Shortcut</button>
+              : <p class="cs-status cs-bad">The Shortcut link isn't set up yet. Copy the key for now.</p>}
+            <textarea class="cs-textarea" readOnly rows={2} value={key} onFocus={(e) => e.target.select()} aria-label="Steps sync key" />
+            <p class="cs-note">The key is shown only once. It can only send step counts; it can't read your log.</p>
+          </Fragment>
+        ) : (
+          <Fragment>
+            <p class="cs-note">Already added the Shortcut? Go to step 2. Otherwise make a new key, which replaces the old one.</p>
+            <button type="button" class="cs-btn-secondary" disabled={busy} onClick={start}>Make a new key</button>
+          </Fragment>
+        )}
+      </Step>
+      <Step n={2} done={synced} title="Test it">
+        <p class="cs-note">Runs the Shortcut once. The first time, Health asks to share your steps: tap <b>Allow</b>. Then come back here.</p>
+        <button type="button" class={synced ? "cs-btn-secondary" : "cs-btn-primary"} onClick={test}>Run a test</button>
+        {synced ? lastLine : waiting && <p class="cs-status" role="status">Nothing yet. If Shortcuts showed an error, check the key was pasted in full.</p>}
+      </Step>
+      <Step n={3} title="Make it automatic">
+        <ol class="cs-ss-list">
+          <li>In Shortcuts, tap <b>Automation</b>, then <b>+</b>.</li>
+          <li>Choose <b>Time of Day</b>. Pick <b>9:00 PM</b> (a time you're usually on your phone works best) and <b>Daily</b>.</li>
+          <li>Choose <b>Run Immediately</b>, then <b>Next</b>.</li>
+          <li>Pick <b>Compound Steps</b>.</li>
+        </ol>
+        <button type="button" class="cs-btn-secondary" onClick={() => { location.href = "shortcuts://"; }}>Open Shortcuts</button>
+        <p class="cs-note">You can also tap Sync now here any time.</p>
+      </Step>
       {msg && <p class="cs-status" role="status">{msg}</p>}
-      <div class="cs-btn-row">
-        <button type="button" class="cs-btn-secondary" disabled={busy} onClick={makeKey}>{info.hasKey ? "Make a new key" : "Set up steps sync"}</button>
-        {info.hasKey && <button type="button" class={confirmOff ? "cs-btn-danger" : "cs-btn-secondary"} disabled={busy} onClick={turnOff}>{confirmOff ? "Tap again to turn off" : "Turn off"}</button>}
-      </div>
-      {info.hasKey && !key && <p class="cs-note">A new key replaces the old one. Paste it into the Shortcut afterwards.</p>}
+      {synced && <button type="button" class="cs-btn-secondary" onClick={() => { setSetup(false); setKey(null); }}>Done</button>}
+      <button type="button" class={confirmOff ? "cs-btn-danger" : "cs-btn-link"} disabled={busy} onClick={turnOff}>{confirmOff ? "Tap again to turn off steps sync" : "Turn off steps sync"}</button>
     </div>
   );
 }
@@ -366,6 +655,17 @@ function Settings() {
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const email = signedInEmail();
+  // view: null (main) | { list: true } | { edit: name } | { add: true, start }
+  const [view, setViewRaw] = useState(null);
+  const bodyRef = useRef(null);
+  const editDirty = useRef(false);
+  const setView = (v) => {
+    if (editDirty.current && !window.confirm("Discard your changes to this exercise?")) return;
+    editDirty.current = false;
+    setViewRaw(v);
+    if (bodyRef.current) bodyRef.current.scrollTop = 0;
+  };
+  const guard = (d) => { editDirty.current = d; };
   const none = !TRACKERS.some((x) => t[x.id] !== false);
   const set = (p) => { setS(Object.assign({}, s, p)); setDirty(true); };
   unsaved = dirty && !saving;
@@ -373,12 +673,29 @@ function Settings() {
     setSaving(true);
     await saveSettings(Object.assign(clean(s), { trackers: t }), { tab: t.training === false && activeTab() === "Train" ? "Log" : undefined });
   };
+  if (view) {
+    const title = view.list ? "Exercises" : view.add ? "New exercise" : null;
+    return (
+      <div class="cs-screen cs-tr-screen" role="region" aria-label={title || view.edit}>
+        <header class="cs-head cs-tr-head">
+          <button type="button" class="cs-tr-back" aria-label="Back" onClick={() => setView(view.list ? null : { list: true })}>‹</button>
+          {view.list && <button type="button" class="cs-tr-new" onClick={() => setView({ add: true })}>+ New</button>}
+        </header>
+        <div class="cs-body" ref={bodyRef}>
+          {title && <h1 class="cs-title">{title}</h1>}
+          {view.list
+            ? <ExerciseList onOpen={(n) => setView({ edit: n })} onNew={(q) => setView({ add: true, start: q })} />
+            : <ExerciseEditor key={view.edit || "new"} name={view.edit} isNew={!!view.add} startName={view.start} setDirtyGuard={guard} onDone={() => setView({ list: true })} />}
+        </div>
+      </div>
+    );
+  }
   return (
     <div class="cs-screen" role="region" aria-label="Settings">
       <header class="cs-head">
         <h1 class="cs-title">Settings</h1>
       </header>
-      <div class="cs-body">
+      <div class="cs-body" ref={bodyRef}>
         <h3 class="cs-section">What you track</h3>
         <p class="cs-note">Anything turned off is hidden from Log and Dashboard. Its data is kept.</p>
         <TrackerPicker value={t} onChange={(v) => { setT(v); setDirty(true); }} />
@@ -386,6 +703,8 @@ function Settings() {
 
         <h3 class="cs-section">Targets</h3>
         <Targets t={t} s={s} set={set} />
+
+        {t.training !== false && <TrainingSection onExercises={() => setView({ list: true })} />}
 
         {t.steps !== false && (
           <Fragment>
@@ -445,5 +764,8 @@ window.__compoundCloseSettings = () => {
   if (!isOpen) return true;
   if (unsaved && !window.confirm("Discard your unsaved Settings changes?")) return false;
   close();
+  // Training changes went straight into the log; reload so the rest of the
+  // app sees them, landing on the tab that was just tapped.
+  if (trainingChanged) { trainingChanged = false; setTimeout(() => reloadTo(activeTab()), 60); }
   return true;
 };

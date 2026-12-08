@@ -169,6 +169,7 @@ async function handleApi(request, env, url) {
         hasKey: Boolean(row), createdAt: row?.created_at ?? null, lastUsedAt: row?.last_used_at ?? null,
         last: last ? { date: last.date, steps: last.steps, at: last.updated_at } : null,
         pushUrl: url.origin + "/api/steps/push",
+        shortcutUrl: env.STEPS_SHORTCUT_URL || null,
       });
     }
     if (method === "POST") {
