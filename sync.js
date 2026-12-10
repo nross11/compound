@@ -245,6 +245,39 @@
     // Upload pending changes now (Settings saves, then reloads the page).
     flush: function () { return push(); },
   };
+  // ---------- iPhone steps ----------
+  // Step counts sent by the iPhone Shortcut wait on the server; copy any new
+  // ones into the log. Each count is copied once, so a step count typed in
+  // by hand stays until the Shortcut sends a different number for that day.
+  var STEPS_APPLIED = "compound:steps-applied";
+  function ymd(d) { return d.getFullYear() + "-" + ("0" + (d.getMonth() + 1)).slice(-2) + "-" + ("0" + d.getDate()).slice(-2); }
+  function pullSteps() {
+    var since = ymd(new Date(Date.now() - 10 * 86400000));
+    return api("/api/steps?since=" + since).then(function (r) {
+      if (r.status !== 200 || !r.data || !Array.isArray(r.data.days) || !r.data.days.length) return false;
+      var applied = {};
+      try { applied = JSON.parse(lsGet(STEPS_APPLIED) || "{}") || {}; } catch (e) {}
+      var fresh = r.data.days.filter(function (x) { return x.updatedAt > (applied[x.date] || 0); });
+      if (!fresh.length || !readLog()) return false;
+      var changed = false;
+      var ok = window.compoundStore.write(function (d) {
+        d.days = d.days || {};
+        fresh.forEach(function (x) {
+          var day = d.days[x.date];
+          if (Array.isArray(day)) day = { entries: day, weight: null, steps: null };
+          day = day || { entries: [], weight: null, steps: null };
+          if (day.steps !== x.steps) { day.steps = x.steps; changed = true; }
+          d.days[x.date] = day;
+        });
+      });
+      if (!ok) return false;
+      fresh.forEach(function (x) { applied[x.date] = x.updatedAt; });
+      Object.keys(applied).forEach(function (k) { if (k < since) delete applied[k]; });
+      lsSet(STEPS_APPLIED, JSON.stringify(applied));
+      return changed;
+    }).catch(function () { return false; });
+  }
+
   function keepTrainFields(v) {
     var current = readLog();
     if (!current) return v;
@@ -313,8 +346,12 @@
     if (meta.dirty) { push(); return; }
     checking = true;
     pull().then(function (changed) {
-      if (changed && !meta.dirty) reloadIfRunning();
-      else if (!signedOut) status(null);
+      // Then copy in any new steps from the iPhone; that's a normal local save.
+      return pullSteps().then(function (gotSteps) {
+        if (gotSteps) return Promise.resolve(push()).then(reloadIfRunning);
+        if (changed && !meta.dirty) reloadIfRunning();
+        else if (!signedOut) status(null);
+      });
     }).catch(function () {}).then(function () { checking = false; });
   }
 
@@ -415,7 +452,7 @@
         meta = Object.assign(freshMeta(), { email: meta.email });
       }
       meta.email = user.email; saveMeta();
-      return reconcile();
+      return reconcile().then(pullSteps);
     }).then(function () {
       loadApp();
     }).catch(function () {

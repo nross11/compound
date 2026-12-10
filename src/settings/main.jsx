@@ -485,6 +485,157 @@ function Backup() {
   );
 }
 
+// ---------- iPhone steps ----------
+
+function when(ms) {
+  if (!ms) return null;
+  const d = new Date(ms);
+  const today = new Date().toDateString() === d.toDateString();
+  const t = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return today ? "today at " + t : d.toLocaleDateString([], { month: "short", day: "numeric" }) + " at " + t;
+}
+
+function dayName(ymd) {
+  const d = new Date(ymd + "T12:00:00");
+  const t = new Date(); t.setHours(12, 0, 0, 0);
+  const diff = Math.round((t - d) / 86400000);
+  return diff === 0 ? "today" : diff === 1 ? "yesterday" : d.toLocaleDateString([], { month: "short", day: "numeric" });
+}
+
+// The Shortcut is shared once from iCloud; its link comes from the server
+// (STEPS_SHORTCUT_URL). It's run by name, so the name must match.
+const SHORTCUT_NAME = "Compound Steps";
+function runShortcut() {
+  // The Shortcut sends to the address it's given, so Test and Sync now work
+  // from the preview too. Run by its automation, it uses the main address.
+  location.href = "shortcuts://run-shortcut?name=" + encodeURIComponent(SHORTCUT_NAME) +
+    "&input=text&text=" + encodeURIComponent(location.origin);
+}
+
+function Step({ n, done, title, children }) {
+  return (
+    <div class={"cs-ss-step" + (done ? " done" : "")}>
+      <span class="cs-ss-num" aria-hidden="true">{done ? "✓" : n}</span>
+      <div class="cs-ss-body"><b>{title}</b>{children}</div>
+    </div>
+  );
+}
+
+function StepsSync() {
+  const [info, setInfo] = useState(null);
+  const [key, setKey] = useState(null);
+  const [msg, setMsg] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmOff, setConfirmOff] = useState(false);
+  const [setup, setSetup] = useState(false);
+  const [waiting, setWaiting] = useState(false);
+
+  const call = (method) => fetch("/api/steps/key", { method, credentials: "same-origin", cache: "no-store", headers: { Accept: "application/json" } })
+    .then((r) => (r.ok ? r.json() : Promise.reject(new Error(String(r.status)))));
+  const load = () => call("GET").then((r) => { setInfo(r); return r; }).catch(() => setInfo({ error: true }));
+  useEffect(() => { load(); }, []);
+  // Coming back from Shortcuts: check whether steps arrived.
+  useEffect(() => {
+    const onShow = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", onShow);
+    return () => document.removeEventListener("visibilitychange", onShow);
+  }, []);
+
+  const start = async () => {
+    setBusy(true); setMsg(null); setConfirmOff(false);
+    try { const r = await call("POST"); setKey(r.key); setSetup(true); await load(); }
+    catch (e) { setMsg("Couldn't start setup. Check your connection and try again."); }
+    setBusy(false);
+  };
+  const getShortcut = async () => {
+    const copied = key ? await copyText(key) : false;
+    setMsg(copied ? "Key copied. When Shortcuts asks for it, paste it." : "Couldn't copy the key. Copy it from the box below first.");
+    if (copied && info && info.shortcutUrl) location.href = info.shortcutUrl;
+  };
+  const test = () => { setWaiting(true); setMsg(null); runShortcut(); };
+  const turnOff = async () => {
+    if (!confirmOff) { setConfirmOff(true); return; }
+    setBusy(true);
+    try { await call("DELETE"); setKey(null); setSetup(false); setConfirmOff(false); setMsg("Turned off. The Shortcut's key no longer works."); await load(); }
+    catch (e) { setMsg("Couldn't turn it off. Try again."); }
+    setBusy(false);
+  };
+
+  if (!info) return <div class="cs-card"><p class="cs-note">Loading…</p></div>;
+  if (info.error) return <div class="cs-card"><p class="cs-note">Steps sync needs a connection. Try again when you're online.</p></div>;
+
+  const last = info.last;
+  const synced = !!last && (!key || last.at > (info.createdAt || 0));
+  const lastLine = last && <p class="cs-status" role="status">Last sync {when(last.at)}: <b>{last.steps.toLocaleString()}</b> steps for {dayName(last.date)}.</p>;
+
+  // Connected and not re-running setup: a short status card.
+  if (info.hasKey && synced && !setup) {
+    return (
+      <div class="cs-card cs-backup">
+        {lastLine}
+        {msg && <p class="cs-status" role="status">{msg}</p>}
+        <div class="cs-btn-row">
+          <button type="button" class="cs-btn-secondary" onClick={test}>Sync now</button>
+          <button type="button" class="cs-btn-secondary" onClick={() => setSetup(true)}>Set up again</button>
+        </div>
+        <p class="cs-note">Sync now opens Shortcuts for a moment. Come back here to see the new count.</p>
+        <button type="button" class={confirmOff ? "cs-btn-danger" : "cs-btn-link"} disabled={busy} onClick={turnOff}>{confirmOff ? "Tap again to turn off steps sync" : "Turn off steps sync"}</button>
+      </div>
+    );
+  }
+
+  if (!info.hasKey) {
+    return (
+      <div class="cs-card cs-backup">
+        <p class="cs-note">Your iPhone can send your steps from Apple Health to Compound every day, using a Shortcut. Setup takes about two minutes.</p>
+        {msg && <p class="cs-status" role="status">{msg}</p>}
+        <button type="button" class="cs-btn-primary" disabled={busy} onClick={start}>{busy ? "Starting…" : "Connect iPhone steps"}</button>
+      </div>
+    );
+  }
+
+  // The guided setup: three steps.
+  return (
+    <div class="cs-card cs-backup">
+      <Step n={1} done={synced} title="Add the Shortcut">
+        {key ? (
+          <Fragment>
+            <p class="cs-note">This copies your personal key and opens the Compound Steps Shortcut. Tap <b>Add Shortcut</b>, then paste the key when it asks.</p>
+            {info.shortcutUrl
+              ? <button type="button" class="cs-btn-primary" onClick={getShortcut}>Copy key and get Shortcut</button>
+              : <p class="cs-status cs-bad">The Shortcut link isn't set up yet. Copy the key for now.</p>}
+            <textarea class="cs-textarea" readOnly rows={2} value={key} onFocus={(e) => e.target.select()} aria-label="Steps sync key" />
+            <p class="cs-note">The key is shown only once. It can only send step counts; it can't read your log.</p>
+          </Fragment>
+        ) : (
+          <Fragment>
+            <p class="cs-note">Already added the Shortcut? Go to step 2. Otherwise make a new key, which replaces the old one.</p>
+            <button type="button" class="cs-btn-secondary" disabled={busy} onClick={start}>Make a new key</button>
+          </Fragment>
+        )}
+      </Step>
+      <Step n={2} done={synced} title="Test it">
+        <p class="cs-note">Runs the Shortcut once. The first time, Health asks to share your steps: tap <b>Allow</b>. Then come back here.</p>
+        <button type="button" class={synced ? "cs-btn-secondary" : "cs-btn-primary"} onClick={test}>Run a test</button>
+        {synced ? lastLine : waiting && <p class="cs-status" role="status">Nothing yet. If Shortcuts showed an error, check the key was pasted in full.</p>}
+      </Step>
+      <Step n={3} title="Make it automatic">
+        <ol class="cs-ss-list">
+          <li>In Shortcuts, tap <b>Automation</b>, then <b>+</b>.</li>
+          <li>Choose <b>Time of Day</b>. Pick <b>9:00 PM</b> (a time you're usually on your phone works best) and <b>Daily</b>.</li>
+          <li>Choose <b>Run Immediately</b>, then <b>Next</b>.</li>
+          <li>Pick <b>Compound Steps</b>.</li>
+        </ol>
+        <button type="button" class="cs-btn-secondary" onClick={() => { location.href = "shortcuts://"; }}>Open Shortcuts</button>
+        <p class="cs-note">You can also tap Sync now here any time.</p>
+      </Step>
+      {msg && <p class="cs-status" role="status">{msg}</p>}
+      {synced && <button type="button" class="cs-btn-secondary" onClick={() => { setSetup(false); setKey(null); }}>Done</button>}
+      <button type="button" class={confirmOff ? "cs-btn-danger" : "cs-btn-link"} disabled={busy} onClick={turnOff}>{confirmOff ? "Tap again to turn off steps sync" : "Turn off steps sync"}</button>
+    </div>
+  );
+}
+
 // ---------- Settings screen ----------
 
 function initialSettings(log, defaults) {
@@ -554,6 +705,13 @@ function Settings() {
         <Targets t={t} s={s} set={set} />
 
         {t.training !== false && <TrainingSection onExercises={() => setView({ list: true })} />}
+
+        {t.steps !== false && (
+          <Fragment>
+            <h3 class="cs-section">iPhone steps</h3>
+            <StepsSync />
+          </Fragment>
+        )}
 
         <h3 class="cs-section">Backup</h3>
         <Backup />

@@ -151,3 +151,13 @@ html #compound-settings .cs-tr-name:focus-visible { outline: none; }
 #compound-settings .cs-tr-savebar { position: sticky; bottom: 0; padding: 10px 0 4px; background: linear-gradient(transparent, var(--cx-bg) 30%); margin-top: auto; }
 #compound-settings .cs-tr-save { width: 100%; height: 56px; border-radius: 16px; background: var(--cx-orange); color: var(--cx-orange-ink); font-family: var(--cx-display); font-weight: 900; font-size: 28px; text-transform: uppercase; letter-spacing: .02em; }
 #compound-settings .cs-body > * { flex-shrink: 0; }
+
+/* iPhone steps: guided setup */
+.cs-ss-step { display: flex; gap: 12px; align-items: flex-start; }
+.cs-ss-step + .cs-ss-step { padding-top: 12px; border-top: 1px solid var(--cx-line, #243049); }
+.cs-ss-num { flex: none; width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; font-weight: 700; font-size: 14px; background: var(--cs-accent); color: var(--cs-accent-ink); }
+.cs-ss-step.done .cs-ss-num { background: transparent; border: 2px solid var(--cs-accent); color: var(--cs-accent); }
+.cs-ss-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.cs-ss-body > b { font-size: 16px; line-height: 28px; }
+.cs-ss-list { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.4; }
+.cs-btn-link { background: none !important; border: 0; color: inherit; opacity: .6; font-size: 14px; padding: 8px 0; text-decoration: underline; align-self: center; }
