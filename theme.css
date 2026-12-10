@@ -451,3 +451,13 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 .cx-tick-host, button:has(> .cx-tick) { position: relative; }
 .cx-tick { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; z-index: 1; }
 button:disabled > .cx-tick { display: none; }
+
+/* Exercise history: progress chart with side labels, and lb moved per row */
+#compound-train .ct-chart { background: var(--cx-raise); border-radius: 14px; padding: 10px 10px 6px; }
+#compound-train .ct-chart-label { font-size: 10.5px; font-weight: 700; letter-spacing: .09em; text-transform: uppercase; color: var(--cx-mute); padding: 0 2px 4px; }
+#compound-train .ct-spark { display: block; height: auto; color: var(--cx-orange); }
+.ct-spark-grid { stroke: var(--cx-line-2); stroke-width: 1; stroke-dasharray: 2 4; }
+.ct-spark-tick { font: 600 10px var(--cx-text); fill: var(--cx-mute); font-variant-numeric: tabular-nums; }
+#compound-train .ct-hist li { align-items: baseline; }
+.ct-hist-sets { flex: 1; min-width: 0; }
+.ct-hist-moved { flex: none; color: var(--cx-mute); font-size: 13px; font-variant-numeric: tabular-nums; }
