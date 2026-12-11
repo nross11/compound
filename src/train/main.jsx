@@ -41,6 +41,7 @@ function useSheetOpen() {
   useEffect(() => {
     openSheets++;
     document.documentElement.classList.add("ct-sheet-open");
+    realign();
     return () => {
       openSheets = Math.max(0, openSheets - 1);
       if (!openSheets) document.documentElement.classList.remove("ct-sheet-open");
@@ -691,36 +692,83 @@ function Train() {
 }
 
 // ---------- iPhone keyboard fixes ----------
+// iOS 26 bug (WebKit 297779 / 300523, Apple FB19889436): after the keyboard
+// closes, or sometimes after scrolling to the end of the page and back, iOS
+// leaves its visible viewport out of line with the page. Every fixed element
+// (tab bar, rest bar, sheets) is then drawn that far from where it really is:
+// stranded mid-page, and sheets show up in the wrong place where taps miss.
+// A 1px scroll and back makes iOS line things up again, so we check after
+// things settle and nudge once per occurrence. Never while typing, because
+// an open keyboard shrinks the viewport on purpose.
+const typing = () => {
+  const a = document.activeElement;
+  return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+};
 // Sheets follow the part of the screen the keyboard leaves visible, so a
-// search box or button never ends up behind the keyboard.
-function trackViewport() {
+// search box or button never ends up behind the keyboard. Only while typing:
+// otherwise a stale viewport from the bug above would squash or shift them.
+function setSheetViewport() {
   const vv = window.visualViewport;
-  if (!vv) return;
   const root = document.documentElement;
-  let lastH = vv.height;
-  const update = () => {
+  if (vv && typing()) {
     root.style.setProperty("--ct-vvh", vv.height + "px");
     root.style.setProperty("--ct-vvtop", vv.offsetTop + "px");
-    // Keyboard just closed: iOS can leave fixed bars (tab bar, type box)
-    // stranded mid-page until the next scroll. A 1px nudge puts them back.
-    if (vv.height > lastH + 80) nudge();
-    lastH = vv.height;
-  };
-  vv.addEventListener("resize", update);
-  vv.addEventListener("scroll", update);
-  update();
+  } else {
+    root.style.removeProperty("--ct-vvh");
+    root.style.removeProperty("--ct-vvtop");
+  }
 }
-function nudge() {
-  requestAnimationFrame(() => {
-    const y = window.scrollY;
-    window.scrollTo(window.scrollX, y + 1);
-    window.scrollTo(window.scrollX, y);
-  });
+const viewportStuck = (vv) => Math.abs(vv.scale - 1) <= 0.01 && (vv.offsetTop > 0.5 || window.innerHeight - vv.height > 1);
+// Home Screen app on older iOS: the whole window can stay as short as it was
+// with the keyboard up. Track the tallest height seen at each width.
+const tallest = {};
+const standalone = window.matchMedia && window.matchMedia("(display-mode: standalone)");
+const windowShort = () => {
+  const w = window.innerWidth, h = window.innerHeight;
+  tallest[w] = Math.max(tallest[w] || 0, h);
+  return !!(standalone && standalone.matches) && h < tallest[w] - 4;
+};
+let nudged = false, settleTimer = 0;
+function realign() {
+  const vv = window.visualViewport;
+  setSheetViewport();
+  if (!vv) return;
+  const short = windowShort();
+  if (!short && !viewportStuck(vv)) { nudged = false; return; }
+  if (nudged || typing()) return;
+  nudged = true;
+  if (short) {
+    // Make iOS measure the window again: one layout with the page hidden,
+    // never painted, keeping scroll position and focus.
+    const x = window.scrollX, y = window.scrollY, f = document.activeElement;
+    document.body.style.display = "none";
+    void document.body.offsetHeight;
+    document.body.style.display = "";
+    window.scrollTo(x, y);
+    if (f && f.focus) f.focus({ preventScroll: true });
+  }
+  const step = window.scrollY > 0 ? -1 : 1;
+  window.scrollBy(0, step);
+  // A timer, not a frame: iOS may not paint while stuck.
+  setTimeout(() => window.scrollBy(0, -step), 50);
 }
-trackViewport();
-document.addEventListener("focusout", (e) => {
-  if (e.target && /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) setTimeout(nudge, 120);
-});
+function realignSoon() {
+  setSheetViewport();
+  clearTimeout(settleTimer);
+  settleTimer = setTimeout(realign, 150);
+}
+function watchViewport() {
+  const vv = window.visualViewport;
+  const opts = { passive: true };
+  [[window, "scroll"], [window, "resize"], [window, "pageshow"], [document, "focusin"], [document, "focusout"], [document, "visibilitychange"]]
+    .forEach(([t, ev]) => t.addEventListener(ev, realignSoon, opts));
+  if (vv) {
+    vv.addEventListener("resize", realignSoon, opts);
+    vv.addEventListener("scroll", realignSoon, opts);
+  }
+  realign();
+}
+watchViewport();
 
 // ---------- mounting into the app's Train tab ----------
 
