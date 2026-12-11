@@ -5,8 +5,22 @@ import { useState, useEffect, useRef, useMemo } from "preact/hooks";
 import {
   MUSCLES, read, write, uid, todayIso, niceDate, sortedWorkouts, openWorkout, exerciseInfo, isTimed,
   workoutExercises, templateName, score, exerciseHistory, bestSet, fmtWeight, fmtSet, fmtSets, fmtDuration,
-  weekStart, agoDate, restFor, fmtRest, weightStep,
+  weekStart, agoDate, restFor, fmtRest, weightStep, unitLabel, isKg, showWeight, toLb,
 } from "./data.js";
+
+// A weight field shown in the account's unit (lb or kg) but stored in lb.
+// While the shown number still matches the stored set it came from, that
+// exact lb value is kept, so a kg rounding never changes old weights.
+function useWeight(initialLb) {
+  const [src, setSrc] = useState(initialLb || 0);
+  const [shown, setShown] = useState(showWeight(initialLb || 0));
+  const fromLb = (lb) => { setSrc(lb || 0); setShown(showWeight(lb || 0)); };
+  const lb = () => {
+    const n = Math.max(0, Number(shown) || 0);
+    return n === showWeight(src) ? src : toLb(n);
+  };
+  return [shown, setShown, fromLb, lb];
+}
 
 const REST_CHOICES = [20, 30, 45, 60, 90, 120, 150, 180];
 
@@ -84,11 +98,15 @@ function StepButton({ onPress, label, haptic, children }) {
   );
 }
 
-function Stepper({ value, onChange, step, label, suffix, haptic }) {
+function Stepper({ value, onChange, step, label, suffix, haptic, snap }) {
   const v = Number(value) || 0;
+  // snap (kg): a converted weight off the step grid (20.4) moves onto it.
+  const r2 = (n) => Math.round(n * 100) / 100;
+  const down = () => snap ? r2(Math.ceil(v / step - 1e-6) * step - step) : r2(v - step);
+  const up = () => snap ? r2(Math.floor(v / step + 1e-6) * step + step) : r2(v + step);
   return (
     <div class="ct-stepper">
-      <StepButton haptic={haptic} label={"Less " + label} onPress={() => onChange(Math.max(0, Math.round((v - step) * 100) / 100))}>−</StepButton>
+      <StepButton haptic={haptic} label={"Less " + label} onPress={() => onChange(Math.max(0, down()))}>−</StepButton>
       <label class="ct-step-field">
         <input
           type="number"
@@ -100,7 +118,7 @@ function Stepper({ value, onChange, step, label, suffix, haptic }) {
         />
         <span>{suffix}</span>
       </label>
-      <StepButton haptic={haptic} label={"More " + label} onPress={() => onChange(Math.round((v + step) * 100) / 100)}>+</StepButton>
+      <StepButton haptic={haptic} label={"More " + label} onPress={() => onChange(up())}>+</StepButton>
     </div>
   );
 }
@@ -189,7 +207,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
   // Prefill: the set just done in this session (so a bump in weight or reps
   // carries forward), else the same set number last time, else last time's last set.
   const suggestion = sets[sets.length - 1] || (last && (last.sets[sets.length] || last.sets[last.sets.length - 1])) || null;
-  const [weight, setWeight] = useState(suggestion ? suggestion.weight : 0);
+  const [weight, setWeight, setWeightLb, weightLb] = useWeight(suggestion ? suggestion.weight : 0);
   const [reps, setReps] = useState(suggestion ? suggestion.reps : timed ? 30 : 10);
   const [editing, setEditing] = useState(null);
   const [hold, setHold] = useState(null);
@@ -202,7 +220,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
     if (sets.length !== lastCount.current) {
       lastCount.current = sets.length;
       const next = sets[sets.length - 1] || (last && last.sets[sets.length]);
-      if (next) { setWeight(next.weight); setReps(next.reps); }
+      if (next) { setWeightLb(next.weight); setReps(next.reps); }
     }
   }, [sets.length]);
 
@@ -213,7 +231,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
     const r = Math.round(Number(value) || 0);
     if (r <= 0) return;
     primeAudio();
-    const set = { id: uid(), exercise: name, reps: r, weight: timed ? 0 : Math.max(0, Number(weight) || 0), unit: timed ? "sec" : "reps" , at: Date.now() };
+    const set = { id: uid(), exercise: name, reps: r, weight: timed ? 0 : weightLb(), unit: timed ? "sec" : "reps" , at: Date.now() };
     const isPr = history.length > 0 && score(set) > Math.max(score(best), ...sets.map(score));
     save((d) => { d.workouts[workout.id].sets = [...(d.workouts[workout.id].sets || []), set]; });
     onLogged(set, isPr);
@@ -257,7 +275,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
           {best && history.length > 1 && (
             <div class="ct-target-best">
               <div class="ct-target-label">Best</div>
-              <div class="ct-target-best-value">{fmtSet(best).replace(/ lb$/, "")}</div>
+              <div class="ct-target-best-value">{fmtSet(best).replace(/ (lb|kg)$/, "")}</div>
             </div>
           )}
         </div>
@@ -286,7 +304,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
       {live !== false && hold && <HoldTimer hold={hold} setNumber={sets.length + 1} onStop={stopHold} onCancel={() => stopHold(null)} />}
       {live !== false && !hold && (
         <div class="ct-entry">
-          {!timed && <Stepper haptic label="weight" suffix="lb" value={weight} onChange={setWeight} step={weightStep(data)} />}
+          {!timed && <Stepper haptic label="weight" suffix={unitLabel()} value={weight} onChange={setWeight} step={weightStep(data)} snap={isKg()} />}
           <Stepper haptic="inside" label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
           {timed && <button class="ct-hold-go cx-tick-host" onClick={startHold} aria-label={"Start a " + reps + " second hold"}>▶<Tick /></button>}
           <button class="ct-log cx-tick-host" onClick={log} aria-label={"Log set " + (sets.length + 1) + " of " + name}><Tick /><svg class="ct-log-ck" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12.5l5 5L20 6.5" fill="none" stroke="currentColor" stroke-width="4" stroke-linecap="square" stroke-linejoin="miter" /></svg></button>
@@ -303,17 +321,17 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
 }
 
 function EditSet({ set, timed, workoutId, onClose }) {
-  const [weight, setWeight] = useState(set.weight);
+  const [weight, setWeight, , weightLb] = useWeight(set.weight);
   const [reps, setReps] = useState(set.reps);
   const apply = (fn) => { save((d) => { const w = d.workouts[workoutId]; w.sets = fn(w.sets || []); }); onClose(); };
   return (
     <Sheet title={"Edit set · " + set.exercise} onClose={onClose}>
       <div class="ct-sheet-body">
-        {!timed && <Stepper label="weight" suffix="lb" value={weight} onChange={setWeight} step={weightStep(read())} />}
+        {!timed && <Stepper label="weight" suffix={unitLabel()} value={weight} onChange={setWeight} step={weightStep(read())} snap={isKg()} />}
         <Stepper label={timed ? "seconds" : "reps"} suffix={timed ? "sec" : "reps"} value={reps} onChange={setReps} step={timed ? 5 : 1} />
         <div class="ct-row">
           <button class="ct-btn ct-danger" onClick={() => apply((sets) => sets.filter((s) => s.id !== set.id))}>Delete set</button>
-          <button class="ct-btn ct-primary" onClick={() => apply((sets) => sets.map((s) => s.id === set.id ? { ...s, weight: timed ? 0 : Number(weight) || 0, reps: Math.max(1, Math.round(Number(reps) || 0)) } : s))}>Save</button>
+          <button class="ct-btn ct-primary" onClick={() => apply((sets) => sets.map((s) => s.id === set.id ? { ...s, weight: timed ? 0 : weightLb(), reps: Math.max(1, Math.round(Number(reps) || 0)) } : s))}>Save</button>
         </div>
       </div>
     </Sheet>
@@ -608,7 +626,7 @@ function Summary({ data, id, onClose }) {
       <div class="ct-stats">
         <div><b>{(w.sets || []).length}</b><span>sets</span></div>
         <div><b>{w.start && w.end ? fmtDuration(w.end - w.start) : "—"}</b><span>time</span></div>
-        <div><b>{Math.round(volume).toLocaleString()}</b><span>lb moved</span></div>
+        <div><b>{Math.round(isKg() ? volume * 0.45359237 : volume).toLocaleString()}</b><span>{unitLabel()} moved</span></div>
       </div>
       {prs.length > 0 && <p class="ct-pr-line">New bests: {prs.join(", ")}</p>}
       <ul class="ct-hist">

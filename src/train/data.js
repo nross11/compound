@@ -106,15 +106,21 @@ export function bestSet(history) {
   return best;
 }
 
+// Weights are stored in lb; these show them in the account's unit (units.js).
+const U = () => window.compoundUnits;
+export function unitLabel() { return U() ? U().label() : "lb"; }
+export function isKg() { return !!(U() && U().isKg()); }
+export function showWeight(lb) { return U() ? U().show(lb) : Math.round(lb * 100) / 100; }
+export function toLb(v) { return U() ? U().toLb(v) : v; }
 export function fmtWeight(n) {
-  return String(Math.round(n * 100) / 100);
+  return String(showWeight(n));
 }
 
 // Reps first, the way you'd say it: "12 × 25 lb", "16 reps", "60s".
 export function fmtSet(s) {
   if (s.unit === "sec") return s.reps + "s";
   if (!s.weight) return s.reps + " reps";
-  return s.reps + " × " + fmtWeight(s.weight) + " lb";
+  return s.reps + " × " + fmtWeight(s.weight) + " " + unitLabel();
 }
 
 // A whole session's sets for one exercise, compacted:
@@ -124,7 +130,7 @@ export function fmtSet(s) {
 export function fmtSets(sets) {
   const runs = [];
   for (const s of sets || []) {
-    const key = s.unit === "sec" ? "sec" : s.weight ? "w" + s.weight : "bw";
+    const key = s.unit === "sec" ? "sec" : s.weight ? "w" + fmtWeight(s.weight) : "bw";
     const run = runs[runs.length - 1];
     if (run && run.key === key) run.sets.push(s); else runs.push({ key, sets: [s] });
   }
@@ -135,7 +141,7 @@ export function fmtSets(sets) {
     const list = same ? String(reps[0]) : reps.join(", ");
     if (key === "sec") return same ? times + reps[0] + "s" : reps.map((r) => r + "s").join(", ");
     if (key === "bw") return times + list + " reps";
-    return times + list + " × " + fmtWeight(rs[0].weight) + " lb";
+    return times + list + " × " + fmtWeight(rs[0].weight) + " " + unitLabel();
   }).join(" · ");
 }
 
@@ -180,8 +186,13 @@ export function restDefault(data) {
   const v = data && data.settings && data.settings.restSec;
   return typeof v === "number" ? v : pref("restSec", 90);
 }
+// kg has its own step (weightStepKg) so switching units keeps each one.
+export const STEPS_LB = [1, 2.5, 5, 10];
+export const STEPS_KG = [1, 1.25, 2.5, 5];
 export function weightStep(data) {
-  const v = data && data.settings && data.settings.weightStep;
+  const st = (data && data.settings) || {};
+  if (isKg()) return typeof st.weightStepKg === "number" && st.weightStepKg > 0 ? st.weightStepKg : 2.5;
+  const v = st.weightStep;
   return typeof v === "number" && v > 0 ? v : pref("weightStep", 5);
 }
 
