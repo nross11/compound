@@ -213,7 +213,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
     const r = Math.round(Number(value) || 0);
     if (r <= 0) return;
     primeAudio();
-    const set = { id: uid(), exercise: name, reps: r, weight: timed ? 0 : Math.max(0, Number(weight) || 0), unit: timed ? "sec" : "reps" };
+    const set = { id: uid(), exercise: name, reps: r, weight: timed ? 0 : Math.max(0, Number(weight) || 0), unit: timed ? "sec" : "reps" , at: Date.now() };
     const isPr = history.length > 0 && score(set) > Math.max(score(best), ...sets.map(score));
     save((d) => { d.workouts[workout.id].sets = [...(d.workouts[workout.id].sets || []), set]; });
     onLogged(set, isPr);
@@ -665,11 +665,17 @@ function Train() {
     return () => window.removeEventListener("compound:changed", onChange);
   }, []);
 
-  // Sessions left open on earlier days are treated as finished.
+  // Sessions left open on earlier days are treated as finished, ending at
+  // the last logged set (sets carry their time from Dec 2026 on).
   useEffect(() => {
     const today = todayIso();
     const stale = sortedWorkouts(read()).filter((w) => !w.closed && w.date < today);
-    if (stale.length) save((d) => { for (const w of stale) { d.workouts[w.id].closed = true; d.workouts[w.id].end = d.workouts[w.id].end || d.workouts[w.id].start || null; } });
+    if (stale.length) save((d) => { for (const s of stale) {
+      const w = d.workouts[s.id];
+      const lastSet = Math.max(0, ...(w.sets || []).map((x) => x.at || 0));
+      w.closed = true;
+      w.end = w.end || (w.start && lastSet > w.start ? lastSet : w.start) || null;
+    } });
   }, []);
 
   const start = (templateId) => {
