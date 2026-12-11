@@ -246,6 +246,7 @@
       if (r.error) {
         var failed = reply({ reply: "", add: [], remove: [], learn: [], weight: null, steps: null, date: null }, r.error);
         if (r.unknown) Object.defineProperty(failed, "unknownFood", { value: true, enumerable: false });
+        if (r.unknown) Object.defineProperty(failed, "localWeight", { value: out.weight, enumerable: false });
         return failed;
       }
       replies.push(r.text);
@@ -268,15 +269,20 @@
   function parseFoodPart(part, library, stepsLogged, out) {
     var p = stripFiller(part.trim());
 
-    // Weight: "weighed 173.5", "weight 173.5", "173.5 lb", "w 173.5"
-    var w = /^(?:i\s+)?(?:weighed(?:\s+in)?(?:\s+at)?|weight(?:\s+(?:is|was))?|wt|w)\s*:?\s*(\d{2,3}(?:\.\d+)?)\s*(?:lbs?|pounds)?$/i.exec(p) ||
-            /^(\d{2,3}(?:\.\d+)?)\s*(?:lbs?|pounds)$/i.exec(p) ||
-            /^(\d{3}(?:\.\d+)?)$/.exec(p); // a bare number like "173.5", as the Dashboard suggests
+    // Weight: "weighed 173.5", "weight 173.5", "173.5 lb", "w 173.5", "78.5 kg".
+    // Stored in lb. A number with no unit is in the account's unit (units.js).
+    var U = root.compoundUnits, kgMode = !!(U && U.isKg());
+    var UNIT = "\\s*(lbs?|pounds?|kgs?|kilos?|kilograms?)?";
+    var w = new RegExp("^(?:i\\s+)?(?:weighed(?:\\s+in)?(?:\\s+at)?|weight(?:\\s+(?:is|was))?|wt|w)\\s*:?\\s*(\\d{2,3}(?:\\.\\d+)?)" + UNIT + "$", "i").exec(p) ||
+            /^(\d{2,3}(?:\.\d+)?)\s*(lbs?|pounds?|kgs?|kilos?|kilograms?)$/i.exec(p) ||
+            (kgMode ? /^(\d{2,3}(?:\.\d+)?)$/ : /^(\d{3}(?:\.\d+)?)$/).exec(p); // a bare number like "173.5", as the Dashboard suggests
     if (w) {
-      var lb = num(w[1]);
-      if (lb < 100 || lb > 400) return { error: "Weight should be in pounds, between 100 and 400." };
+      var inKg = w[2] ? /^k/i.test(w[2]) : kgMode;
+      var val = num(w[1]);
+      var lb = inKg ? Math.round(val / 0.45359237 * 10000) / 10000 : val;
+      if (lb < 100 || lb > 400) return { error: inKg ? "Weight should be in kilograms, between 45 and 180." : "Weight should be in pounds, between 100 and 400." };
       out.weight = lb;
-      return { text: "weight " + fmt(lb) + " lb" };
+      return { text: "weight " + fmt(val) + (inKg ? " kg" : " lb") };
     }
 
     // Steps: "12k steps", "12,345 steps", "steps 12000", "another 2k steps", "walked 9000 steps"
@@ -607,6 +613,20 @@
     return new Response(JSON.stringify(payload), { status: r.status, headers: { "Content-Type": "application/json" } });
   }
 
+  // Claude is told weights are in pounds. With kg on, use the weight this
+  // file read locally (already converted to lb) instead of Claude's.
+  function keepLocalWeight(res, local) {
+    return res.json().then(function (j) {
+      try {
+        var block = j.content && j.content[0];
+        var parsed = JSON.parse(block.text);
+        parsed.weight = local && local.localWeight != null ? local.localWeight : null;
+        block.text = JSON.stringify(parsed);
+      } catch (e) {}
+      return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+  }
+
   root.fetch = function (input, init) {
     var url = typeof input === "string" ? input : (input && input.url) || "";
     if (url !== "/api/ai") return realFetch(input, init);
@@ -619,6 +639,7 @@
       if (!on) return localResponse(r);
       return realFetch("/api/ai", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ system: body.system, messages: body.messages }) })
         .then(function (res) {
+          if (res.ok && root.compoundUnits && root.compoundUnits.isKg()) return keepLocalWeight(res, r.result);
           if (res.ok) return res;
           // Show the server's reason as a plain reply instead of an error code.
           return res.json().catch(function () { return {}; }).then(function (j) {

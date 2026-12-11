@@ -8,7 +8,7 @@ import { h, render, Fragment } from "preact";
 import { useState, useMemo, useEffect, useRef } from "preact/hooks";
 import {
   MUSCLES, read as readTrain, write as writeTrain, exerciseHistory, bestSet, fmtSet, fmtSets, niceDate,
-  restDefault, weightStep, fmtRest, cleanName, exerciseUsage, renameExercise,
+  restDefault, weightStep, fmtRest, cleanName, exerciseUsage, renameExercise, unitLabel, isKg, STEPS_LB, STEPS_KG,
 } from "../train/data.js";
 
 const KEY = "foodlog:v5";
@@ -178,7 +178,6 @@ function Targets({ t, s, set }) {
 
 const DEFAULT_RESTS = [0, 60, 90, 120, 150, 180];
 const EXERCISE_RESTS = [20, 30, 45, 60, 90, 120, 150, 180];
-const STEPS = [1, 2.5, 5, 10];
 let trainingChanged = false;
 
 function saveTraining(mutate) {
@@ -189,11 +188,37 @@ function restLabel(secs) { return secs ? fmtRest(secs) : "Off"; }
 // "0:20" for under a minute, so every chip reads as a time.
 function restChip(secs) { return secs ? Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0") : "Off"; }
 
+// Weight unit for the whole app. Everything is stored in lb; units.js
+// converts for display. Saves on tap, like Training.
+function UnitsSection({ onChange }) {
+  const kg = isKg();
+  const pick = (unit) => {
+    if (unit === (kg ? "kg" : "lb")) return;
+    saveTraining((d) => {
+      const st = Object.assign({}, d.settings || {});
+      if (unit === "kg") st.unit = "kg"; else delete st.unit;
+      d.settings = st;
+    });
+    if (window.compoundUnits) window.compoundUnits.forget();
+    onChange();
+  };
+  return (
+    <Fragment>
+      <h3 class="cs-section">Units</h3>
+      <div class="cs-tr-kind" role="group" aria-label="Weight unit">
+        <button type="button" class={!kg ? "on" : ""} aria-pressed={!kg} onClick={() => pick("lb")}><b>LB</b><span>Pounds</span></button>
+        <button type="button" class={kg ? "on" : ""} aria-pressed={kg} onClick={() => pick("kg")}><b>KG</b><span>Kilograms</span></button>
+      </div>
+    </Fragment>
+  );
+}
+
 function TrainingSection({ onExercises }) {
   const [, tick] = useState(0);
   const [open, setOpen] = useState(null); // "rest" | "step" | null
   const data = readTrain();
   const rest = restDefault(data), step = weightStep(data);
+  const kg = isKg(), U = unitLabel().toUpperCase();
   const setSetting = (patch) => {
     saveTraining((d) => { d.settings = Object.assign({}, d.settings || {}, patch); });
     setOpen(null);
@@ -207,7 +232,7 @@ function TrainingSection({ onExercises }) {
           <b>{restLabel(rest)}</b><span>Default rest between sets</span>
         </button>
         <button type="button" class={"cs-tr-tile" + (open === "step" ? " open" : "")} aria-expanded={open === "step"} onClick={() => setOpen(open === "step" ? null : "step")}>
-          <b>{step}<small>LB</small></b><span>Weight step</span>
+          <b>{step}<small>{U}</small></b><span>Weight step</span>
         </button>
       </div>
       {open === "rest" && (
@@ -217,7 +242,7 @@ function TrainingSection({ onExercises }) {
       )}
       {open === "step" && (
         <div class="cs-tr-chips" role="group" aria-label="Weight buttons step by">
-          {STEPS.map((x) => <button type="button" key={x} class={"cs-tr-chip" + (x === step ? " on" : "")} onClick={() => setSetting({ weightStep: x })}>{x}<small>LB</small></button>)}
+          {(kg ? STEPS_KG : STEPS_LB).map((x) => <button type="button" key={x} class={"cs-tr-chip" + (x === step ? " on" : "")} onClick={() => setSetting(kg ? { weightStepKg: x } : { weightStep: x })}>{x}<small>{U}</small></button>)}
         </div>
       )}
       <button type="button" class="cs-tr-ex" onClick={onExercises}>
@@ -362,7 +387,7 @@ function ExerciseEditor({ name, isNew, startName, onDone, setDirtyGuard }) {
           <h3 class="cs-section">History</h3>
           <div class="cs-tr-stats">
             <div><b>{history.length}</b><span>{history.length === 1 ? "Session" : "Sessions"}</span></div>
-            <div><b class="amber">{best ? fmtSet(best).replace(/ lb$/, "") : "—"}</b><span>Best set</span></div>
+            <div><b class="amber">{best ? fmtSet(best).replace(/ (lb|kg)$/, "") : "—"}</b><span>Best set</span></div>
           </div>
           <ul class="cs-tr-hist">
             {history.map((hh) => <li key={hh.id}><span>{niceDate(hh.date)}</span><span>{fmtSets(hh.sets)}</span></li>)}
@@ -501,6 +526,7 @@ function Settings() {
   const log = readLog();
   const [t, setT] = useState(trackersOf(log && log.settings));
   const [s, setS] = useState(initialSettings(log, APP_DEFAULTS));
+  const [unitTick, setUnitTick] = useState(0);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const email = signedInEmail();
@@ -553,7 +579,9 @@ function Settings() {
         <h3 class="cs-section">Targets</h3>
         <Targets t={t} s={s} set={set} />
 
-        {t.training !== false && <TrainingSection onExercises={() => setView({ list: true })} />}
+        {(t.training !== false || t.weight !== false) && <UnitsSection onChange={() => setUnitTick((n) => n + 1)} />}
+
+        {t.training !== false && <TrainingSection key={unitTick} onExercises={() => setView({ list: true })} />}
 
         <h3 class="cs-section">Backup</h3>
         <Backup />

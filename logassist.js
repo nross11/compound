@@ -270,7 +270,8 @@
     if (!box || !box.isConnected) return;
     var bg = document.createElement("div");
     bg.className = "cmp-sheet-bg";
-    var unit = kind === "steps" ? "steps" : "lb";
+    var kg = !!(window.compoundUnits && window.compoundUnits.isKg());
+    var unit = kind === "steps" ? "steps" : kg ? "kg" : "lb";
     bg.innerHTML = '<form class="cmp-sheet"><h3></h3><div class="cmp-row"><input type="text" autocomplete="off">' +
       '<span class="cmp-unit"></span></div><div class="cmp-btns"><button type="button" class="cmp-cancel">Cancel</button>' +
       '<button type="submit" class="cmp-save">Save</button></div></form>';
@@ -279,7 +280,7 @@
     bg.querySelector("h3").textContent = kind === "steps" ? "Steps for this day" : "Weight";
     bg.querySelector(".cmp-unit").textContent = unit;
     input.setAttribute("inputmode", kind === "steps" ? "numeric" : "decimal");
-    input.placeholder = kind === "steps" ? "e.g. 11200" : "e.g. 173.5";
+    input.placeholder = kind === "steps" ? "e.g. 11200" : kg ? "e.g. 78.5" : "e.g. 173.5";
     function close() { if (bg.parentNode) bg.parentNode.removeChild(bg); }
     bg.addEventListener("click", function (ev) { if (ev.target === bg) close(); });
     bg.querySelector(".cmp-cancel").addEventListener("click", close);
@@ -291,7 +292,7 @@
       if (!/^\d+(\.\d+)?$/.test(v)) { input.focus(); input.select(); return; }
       close();
       // Goes through the normal logging path, so it lands on the day being viewed.
-      submit(box, kind === "steps" ? "steps " + Math.round(Number(v)) : "weighed " + v);
+      submit(box, kind === "steps" ? "steps " + Math.round(Number(v)) : "weighed " + v + " " + unit);
     });
     document.body.appendChild(bg);
     input.focus();
