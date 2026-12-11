@@ -213,7 +213,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
     const r = Math.round(Number(value) || 0);
     if (r <= 0) return;
     primeAudio();
-    const set = { id: uid(), exercise: name, reps: r, weight: timed ? 0 : Math.max(0, Number(weight) || 0), unit: timed ? "sec" : "reps" };
+    const set = { id: uid(), exercise: name, reps: r, weight: timed ? 0 : Math.max(0, Number(weight) || 0), unit: timed ? "sec" : "reps" , at: Date.now() };
     const isPr = history.length > 0 && score(set) > Math.max(score(best), ...sets.map(score));
     save((d) => { d.workouts[workout.id].sets = [...(d.workouts[workout.id].sets || []), set]; });
     onLogged(set, isPr);
@@ -314,6 +314,36 @@ function EditSet({ set, timed, workoutId, onClose }) {
         <div class="ct-row">
           <button class="ct-btn ct-danger" onClick={() => apply((sets) => sets.filter((s) => s.id !== set.id))}>Delete set</button>
           <button class="ct-btn ct-primary" onClick={() => apply((sets) => sets.map((s) => s.id === set.id ? { ...s, weight: timed ? 0 : Number(weight) || 0, reps: Math.max(1, Math.round(Number(reps) || 0)) } : s))}>Save</button>
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
+// Change a finished workout's length (whole workout, in minutes).
+function EditLength({ data, workout, onClose }) {
+  const cur = workout.start && workout.end ? Math.round((workout.end - workout.start) / 60000) : 0;
+  const [mins, setMins] = useState(cur > 0 ? cur : 60);
+  const saveLength = () => {
+    const m = Math.max(1, Math.round(Number(mins) || 0));
+    save((d) => {
+      const w = d.workouts[workout.id];
+      if (!w.start) {
+        // No start recorded: anchor at the end if there is one, else at noon that day.
+        const [y, mo, da] = w.date.split("-").map(Number);
+        w.start = w.end ? w.end - m * 60000 : new Date(y, mo - 1, da, 12).getTime();
+      }
+      w.end = w.start + m * 60000;
+    });
+    onClose();
+  };
+  return (
+    <Sheet title={"Workout length · " + templateName(data, workout.template) + ", " + niceDate(workout.date, { month: "short", day: "numeric" })} onClose={onClose}>
+      <div class="ct-sheet-body">
+        <Stepper label="minutes" suffix="min" value={mins} onChange={setMins} step={5} />
+        <div class="ct-row">
+          <button class="ct-btn" onClick={onClose}>Cancel</button>
+          <button class="ct-btn ct-primary" onClick={saveLength}>Save</button>
         </div>
       </div>
     </Sheet>
@@ -515,11 +545,14 @@ function Session({ data, workout, onDone }) {
       {menu && menu.session && (
         <Sheet title="This workout" onClose={() => setMenu(null)}>
           <div class="ct-menu">
+            <button onClick={() => setMenu({ length: true })}>Change workout length</button>
             <button onClick={() => { save((d) => { d.workouts[workout.id].closed = false; d.workouts[workout.id].date = d.workouts[workout.id].date; }); setMenu(null); }}>Reopen for logging</button>
             <button class="ct-danger-text" onClick={() => { if (confirm("Delete this whole workout?")) { save((d) => { delete d.workouts[workout.id]; }); onDone(null); } }}>Delete workout</button>
           </div>
         </Sheet>
       )}
+
+      {menu && menu.length && <EditLength data={data} workout={workout} onClose={() => setMenu(null)} />}
 
       {picker && (
         <ExercisePicker data={data} title={picker.mode === "swap" ? "Swap " + picker.name : "Add exercise"} exclude={names}
@@ -665,11 +698,17 @@ function Train() {
     return () => window.removeEventListener("compound:changed", onChange);
   }, []);
 
-  // Sessions left open on earlier days are treated as finished.
+  // Sessions left open on earlier days are treated as finished, ending at
+  // the last logged set (sets carry their time from Dec 2026 on).
   useEffect(() => {
     const today = todayIso();
     const stale = sortedWorkouts(read()).filter((w) => !w.closed && w.date < today);
-    if (stale.length) save((d) => { for (const w of stale) { d.workouts[w.id].closed = true; d.workouts[w.id].end = d.workouts[w.id].end || d.workouts[w.id].start || null; } });
+    if (stale.length) save((d) => { for (const s of stale) {
+      const w = d.workouts[s.id];
+      const lastSet = Math.max(0, ...(w.sets || []).map((x) => x.at || 0));
+      w.closed = true;
+      w.end = w.end || (w.start && lastSet > w.start ? lastSet : w.start) || null;
+    } });
   }, []);
 
   const start = (templateId) => {
