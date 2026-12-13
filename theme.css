@@ -459,3 +459,6 @@ button:disabled > .cx-tick { display: none; }
 #compound-train .ct-session-title .ct-setup { white-space: nowrap; }
 /* Swap tile: solid drawn arrows instead of the ⇄ font character (option 8) */
 #compound-train .ct-swap-ic { width: 24px; height: 24px; display: block; }
+/* Rest over: label and OK both in display type; OK is a dark pill (option 10, 2026-12-13) */
+#compound-train .ct-rest-done .ct-rest-label { font-family: var(--cx-display); font-weight: 900; font-size: 28px; line-height: 1; text-transform: uppercase; letter-spacing: .01em; color: var(--cx-orange-ink); }
+#compound-train .ct-rest-done .ct-rest-btns button { background: var(--cx-orange-ink) !important; color: var(--cx-bone) !important; border-radius: 999px; padding: 7px 20px; font-family: var(--cx-display); font-weight: 900; font-size: 26px !important; line-height: 1; text-transform: uppercase; letter-spacing: .01em; }
