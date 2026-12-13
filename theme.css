@@ -451,3 +451,11 @@ html.cs-open .cx-tabs > button[aria-label="Settings"] { background: var(--cx-ora
 .cx-tick-host, button:has(> .cx-tick) { position: relative; }
 .cx-tick { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: pointer; z-index: 1; }
 button:disabled > .cx-tick { display: none; }
+
+/* Workout Start: same orange tile and display type as FINISH, with a solid ▶ (Nick picked option 5, 2026-12-13) */
+#compound-train .ct-go { display: inline-flex; align-items: center; gap: 7px; border-radius: 14px !important; padding: 9px 16px 9px 13px !important; font-family: var(--cx-display) !important; font-weight: 900 !important; font-size: 26px !important; line-height: 1 !important; text-transform: uppercase; letter-spacing: .01em; }
+#compound-train .ct-go-play { width: 17px; height: 17px; display: block; flex: none; }
+/* keep "Set up, then tap Start" on one line under the wider button */
+#compound-train .ct-session-title .ct-setup { white-space: nowrap; }
+/* Swap tile: solid drawn arrows instead of the ⇄ font character (option 8) */
+#compound-train .ct-swap-ic { width: 24px; height: 24px; display: block; }

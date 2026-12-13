@@ -243,7 +243,7 @@ function ExerciseCard({ data, workout, name, index, count, onLogged, onMenu, onS
         </button>
         <div class="ct-head-tiles">
           <button class={"ct-rest-chip" + (restOpen ? " on" : "")} onClick={() => setRestOpen(!restOpen)} aria-expanded={restOpen} aria-label={"Rest for " + name + ": " + fmtRest(rest) + ". Change"}>{fmtRest(rest)}</button>
-          <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}>⇄</button>
+          <button class="ct-head-icon" onClick={onSwap} aria-label={"Swap " + name + " for another exercise"}><svg class="ct-swap-ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5h11v3H3z M13 2.5l7 5.5-7 5.5z M21 14.5H10v3h11z M11 10.5l-7 5.5 7 5.5z" fill="currentColor" /></svg></button>
           <button class="ct-head-icon" onClick={onMenu} aria-label={"Options for " + name}>⋯</button>
         </div>
       </header>
@@ -509,7 +509,7 @@ function Session({ data, workout, onDone }) {
           <span class={notStarted ? "ct-setup" : ""}>{notStarted ? "Set up, then tap Start" : live ? fmtDuration(elapsed) : niceDate(workout.date)}{notStarted ? "" : " · " + sets.length + " set" + (sets.length === 1 ? "" : "s")}</span>
         </div>
         {notStarted && !sets.length && <button class="ct-btn ct-quiet" onClick={discard}>Discard</button>}
-        {notStarted ? <button class="ct-btn ct-go cx-tick-host" onClick={startClock}>▶ Start<Tick /></button>
+        {notStarted ? <button class="ct-btn ct-go cx-tick-host" onClick={startClock}><svg class="ct-go-play" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 3l16 9-16 9z" fill="currentColor" /></svg>Start<Tick /></button>
           : live ? <button class="ct-btn ct-primary ct-finish-top" onClick={() => setConfirmFinish(true)}>Finish</button>
           : <button class="ct-btn" onClick={() => setMenu({ session: true })}>⋯</button>}
       </div>
