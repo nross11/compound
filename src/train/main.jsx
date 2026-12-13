@@ -473,11 +473,16 @@ function Session({ data, workout, onDone }) {
   const [confirmFinish, setConfirmFinish] = useState(false);
   const names = workoutExercises(data, workout);
 
-  const toggleDone = (n) => save((d) => {
-    const w = d.workouts[workout.id];
-    const list = w.done || [];
-    w.done = list.includes(n) ? list.filter((x) => x !== n) : [...list, n];
-  });
+  const toggleDone = (n) => {
+    const marking = !(workout.done || []).includes(n);
+    // Done after the last set: no rest needed, so drop that exercise's rest timer.
+    if (marking) setRest((r) => (r && r.exercise === n ? null : r));
+    save((d) => {
+      const w = d.workouts[workout.id];
+      const list = w.done || [];
+      w.done = list.includes(n) ? list.filter((x) => x !== n) : [...list, n];
+    });
+  };
   const setOrder = (fn) => save((d) => { const w = d.workouts[workout.id]; w.order = fn(workoutExercises(d, w)); });
 
   const notStarted = live && !workout.start;
@@ -487,7 +492,7 @@ function Session({ data, workout, onDone }) {
   const onLogged = (set, isPr) => {
     if (!workout.start) startClock();
     const secs = restFor(read(), set.exercise);
-    if (live && secs > 0) setRest({ until: Date.now() + secs * 1000, total: secs });
+    if (live && secs > 0) setRest({ until: Date.now() + secs * 1000, total: secs, exercise: set.exercise });
     if (isPr) flash("New best for " + set.exercise);
   };
   const flash = (msg) => { setToast(msg); setTimeout(() => setToast((t) => (t === msg ? null : t)), 2500); };
