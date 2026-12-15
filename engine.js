@@ -168,9 +168,10 @@
     if (/[?]/.test(t)) return true;
     if (/[a-z][.!]\s+[a-z]/i.test(t)) return true; // more than one sentence
     var n = norm(t);
-    if (/\b(you|your|youre|you re|asked|logged|wrong|said|told|why|didn t|didnt|isn t|isnt|doesn t|doesnt|wasn t|wasnt|broken)\b/.test(n)) return true;
-    return n.replace(/\d+(?:\.\d+)?/g, " ").split(" ").filter(Boolean).length > 12;
+    return /\b(you|your|youre|you re|asked|logged|wrong|said|told|why|didn t|didnt|isn t|isnt|doesn t|doesnt|wasn t|wasnt|broken)\b/.test(n);
   }
+  // Words that don't belong in a food's name: a sentence around the food.
+  var CONTEXT_WORDS = /\b(i|im|i m|me|my|we|our|us|you|your|it|its|it s|they|he|she|was|were|is|are|am|had|have|has|ate|eaten|got|this|that|at|because|but|so|which|when|while|asked|logged|log|should|wrong)\b/;
   // "i had a quarter pounder for lunch" -> "quarter pounder"
   function stripFiller(p) {
     var t = p.replace(/^(?:so\s+|today\s+|just\s+)?(?:i\s+)?(?:just\s+)?(?:had|ate|eaten|drank|got|grabbed|have had|ve had)\s+(?:a|an|some|the)?\s*/i, "")
@@ -233,11 +234,9 @@
           : "Nothing logged yet to fix.");
       }
       out.remove.push(target.name);
-      // A saved food's name would make the app re-apply the saved numbers, so
-      // an edited copy of one gets its own name.
-      var isSaved = library.some(function (f) { return String(f.name).toLowerCase() === String(target.name).toLowerCase(); });
-      var newName = isSaved ? target.name.replace(/\s*\(edited\)$/, "") + " (edited)" : capFirst(target.name);
-      out.add.push({ food: null, qty: null, unit: null, name: newName, cal: fix.cal, pro: fix.pro, estimate: false, alcohol: ALCOHOL.test(target.name) });
+      // "food" stays null: the app uses saved Foods numbers only when "food"
+      // names one (scripts/patch-typed-numbers.mjs), so these numbers stick.
+      out.add.push({ food: null, qty: null, unit: null, name: capFirst(target.name.replace(/\s*\(edited\)$/, "")), cal: fix.cal, pro: fix.pro, estimate: false, alcohol: ALCOHOL.test(target.name) });
       return reply(out, "Changed " + target.name.replace(/\s*\(edited\)$/, "") + " to " + fix.cal + " cal / " + fix.pro + "g" + dayNote + ".");
     }
 
@@ -327,8 +326,11 @@
     if (m) {
       // "~" before the numbers keeps an earlier estimate marked as one (used by the recent-item chips).
       var approx = /~\s*$/.test(m[1]);
-      var name = (m[1].replace(/~\s*$/, "") + " " + (m[4] || "")).replace(/\s+/g, " ").replace(/^[-–:,\s]+|[-–:,\s]+$/g, "");
+      var name = stripFiller((m[1].replace(/~\s*$/, "") + " " + (m[4] || "")).replace(/\s+/g, " ").replace(/^[-–:,\s]+|[-–:,\s]+$/g, ""));
       if (!name) return { error: 'Add a name, like "chicken bowl ' + m[2] + "/" + (m[3] || 0) + '".' };
+      // More than a short food name: there's context around it. Claude (when
+      // on) picks out the food; never log the whole sentence as its name.
+      if (name.split(/\s+/).length > 6 || CONTEXT_WORDS.test(norm(name))) return { unknown: true, error: 'Keep it to the food and its numbers, like "biltong ' + m[2] + "/" + (m[3] || 0) + '".' };
       name = capFirst(name);
       var cal = Math.round(num(m[2])), pro = Math.round(num(m[3] || 0));
       if (cal > 5000) return { error: "Calories over 5,000 for one item looks like a typo." };
@@ -613,10 +615,18 @@
     return { status: 200, result: result };
   }
 
-  // Claude's fixes come back as "remove X, add X with new numbers". When X is
-  // a saved food, the app sees the saved name and puts the saved numbers back,
-  // so the fix silently does nothing. Give a changed copy its own name, the
-  // same way the on-device fixes do.
+  // Rules for Claude's answers, enforced here rather than trusted:
+  // 1. Numbers you typed win. Claude tends to match "biltong 142/25" to the
+  //    saved "NZ Biltong" by setting "food", which makes the app use the saved
+  //    numbers. An item carrying typed numbers, or a fix that changes an
+  //    item's numbers, never points at a saved food.
+  // 2. Nothing is saved to Foods unless you asked: "save", "remember",
+  //    "Foods", or a yes to Claude asking about saving.
+  function typedPairs(text) {
+    var out = [], re = /(\d+(?:\.\d+)?)\s*\/\s*(\d+(?:\.\d+)?)/g, m;
+    while ((m = re.exec(String(text || "")))) out.push([Math.round(num(m[1])), Math.round(num(m[2]))]);
+    return out;
+  }
   function libraryNumbers(food, qty, unit) {
     var basisG = /100g/.test(String(food.basis));
     var factor;
@@ -630,25 +640,39 @@
     }
     return { cal: Math.round(food.cal * factor), pro: Math.round(food.pro * factor) };
   }
-  function keepClaudeFixes(result, system) {
-    if (!result || !Array.isArray(result.add) || !Array.isArray(result.remove) || !result.remove.length) return result;
+  function askedToSave(messages) {
+    var said = lastUserLine(messages).text || "";
+    if (/\b(save|saved|remember|learn)\b|\b(foods|library)\b/i.test(said)) return true;
+    if (!/^(y|yes|yep|yeah|sure|ok|okay|do it|please do)\.?$/i.test(said.trim())) return false;
+    for (var i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "assistant") return /\b(save|foods|library)\b/i.test(String(messages[i].content));
+    }
+    return false;
+  }
+  function checkClaude(result, system, messages) {
+    if (!result || typeof result !== "object") return result;
+    messages = messages || [];
+    if (Array.isArray(result.learn) && result.learn.length && !askedToSave(messages)) result.learn = [];
+    if (!Array.isArray(result.add)) return result;
     var library = grabJson("FOOD LIBRARY", system) || [];
+    var typed = typedPairs(lastUserLine(messages).text);
+    var fixing = Array.isArray(result.remove) && result.remove.length > 0;
     result.add.forEach(function (item) {
-      if (!item) return;
-      var key = String(item.food || item.name || "").toLowerCase();
-      var food = library.filter(function (f) { return String(f.name).toLowerCase() === key; })[0];
-      if (!food) return;
-      var want = libraryNumbers(food, item.qty, item.unit);
+      if (!item || !item.food) return;
       var cal = Math.round(Number(item.cal) || 0), pro = Math.round(Number(item.pro) || 0);
-      if (want && Math.abs(want.cal - cal) <= 2 && Math.abs(want.pro - pro) <= 1) return; // a real library portion
+      var isTyped = typed.some(function (p) { return p[0] === cal && p[1] === pro; });
+      var food = library.filter(function (f) { return String(f.name).toLowerCase() === String(item.food).toLowerCase(); })[0];
+      var want = food && libraryNumbers(food, item.qty, item.unit);
+      var differs = !want || Math.abs(want.cal - cal) > 2 || Math.abs(want.pro - pro) > 1;
+      if (!isTyped && !(fixing && differs)) return; // a real portion of a saved food
+      if (!item.name) item.name = item.food;
       item.food = null; item.qty = null; item.unit = null;
-      item.name = String(food.name).replace(/\s*\(edited\)$/, "") + " (edited)";
       item.estimate = false;
     });
     return result;
   }
 
-  var api = { respond: respond, matchDrink: matchDrink, correction: correction, soundsLikeTalk: soundsLikeTalk, keepClaudeFixes: keepClaudeFixes, foodEngine: foodEngine, trainEngine: trainEngine, parseSets: parseSets, pullDate: pullDate };
+  var api = { respond: respond, matchDrink: matchDrink, correction: correction, soundsLikeTalk: soundsLikeTalk, checkClaude: checkClaude, plainFoodName: function (n) { n = stripFiller(String(n || "").trim()); return n.split(/\s+/).length <= 6 && !CONTEXT_WORDS.test(norm(n)); }, foodEngine: foodEngine, trainEngine: trainEngine, parseSets: parseSets, pullDate: pullDate };
 
   if (typeof module !== "undefined" && module.exports) { module.exports = api; return; }
   root.compoundEngine = api;
@@ -676,14 +700,14 @@
 
   // Claude is told weights are in pounds. With kg on, use the weight this
   // file read locally (already converted to lb) instead of Claude's. Fixes to
-  // saved foods are renamed so they stick (keepClaudeFixes).
-  function tidyClaude(res, local, system, kg) {
+  // Claude's answer also goes through checkClaude.
+  function tidyClaude(res, local, system, messages, kg) {
     return res.json().then(function (j) {
       try {
         var block = j.content && j.content[0];
         var parsed = JSON.parse(String(block.text).replace(/```json|```/g, "").trim());
         if (kg) parsed.weight = local && local.localWeight != null ? local.localWeight : null;
-        keepClaudeFixes(parsed, system);
+        checkClaude(parsed, system, messages);
         block.text = JSON.stringify(parsed);
       } catch (e) {}
       return new Response(JSON.stringify(j), { status: 200, headers: { "Content-Type": "application/json" } });
@@ -702,7 +726,7 @@
       if (!on) return localResponse(r);
       return realFetch("/api/ai", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ system: body.system, messages: body.messages }) })
         .then(function (res) {
-          if (res.ok) return tidyClaude(res, r.result, String(body.system || ""), !!(root.compoundUnits && root.compoundUnits.isKg()));
+          if (res.ok) return tidyClaude(res, r.result, String(body.system || ""), body.messages, !!(root.compoundUnits && root.compoundUnits.isKg()));
           // Show the server's reason as a plain reply instead of an error code.
           return res.json().catch(function () { return {}; }).then(function (j) {
             var msg = (j && j.error && j.error.message) || r.result.reply;

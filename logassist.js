@@ -182,6 +182,7 @@
         (eng && eng.correction && eng.correction(String(text).trim())) ||
         (eng && eng.soundsLikeTalk && eng.soundsLikeTalk(String(text).trim()))) { pendingSave = null; return; }
     var name = m[1].trim();
+    if (eng && eng.plainFoodName && !eng.plainFoodName(name)) { pendingSave = null; return; }
     if (/\b(yesterday|today|ago|on\s+\w+)\b/i.test(name)) { pendingSave = null; return; }
     if (knownFoods(readLog())[lc(name)]) { pendingSave = null; return; }
     pendingSave = { name: name, cal: m[2], pro: m[3] };
