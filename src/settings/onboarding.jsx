@@ -2,7 +2,7 @@
 // Onboarding for a brand-new account, shown once after the first sign-in
 // (sync.js decides when). Three steps:
 //   1. what to track  2. goals for those trackers  3. add to Home Screen
-// Step 3 shows only in iPhone Safari outside the Home Screen app. Goals are
+// Step 3 shows only in Safari or Chrome on iPhone, outside the Home Screen app. Goals are
 // skipped when Weight is the only pick (it has no goal).
 //
 // window.__compoundOnboard({ demo }) renders it and resolves when it's done.
@@ -25,13 +25,17 @@ function digits(v) { return String(v == null ? "" : v).replace(/\D/g, "").slice(
 function fmt(v) { return v === "" || v == null ? "" : Number(v).toLocaleString("en-US"); }
 function clamp(key, v) { const [lo, hi] = LIMITS[key]; return Math.min(hi, Math.max(lo, Number(v))); }
 
-export function isIphoneSafari() {
-  if (window.__obForceHome) return true;
+// Which Home Screen steps to show: "safari", "chrome" (Chrome on iPhone),
+// or null (any other browser, or already in the Home Screen app).
+export function homeBrowser() {
+  if (window.__obForceHome) return window.__obForceHome === "chrome" ? "chrome" : "safari";
   const ua = navigator.userAgent || "";
-  if (!/iPhone|iPod/.test(ua)) return false;
-  if (/CriOS|FxiOS|EdgiOS|OPiOS|GSA\/|DuckDuckGo|Brave/.test(ua)) return false;
+  if (!/iPhone|iPod/.test(ua)) return null;
   const standalone = navigator.standalone === true || (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches);
-  return !standalone;
+  if (standalone) return null;
+  if (/CriOS/.test(ua)) return "chrome";
+  if (/FxiOS|EdgiOS|OPiOS|GSA\/|DuckDuckGo|Brave/.test(ua)) return null;
+  return "safari";
 }
 
 // ---------- icons ----------
@@ -45,6 +49,7 @@ export function Icon({ id }) {
   if (id === "drinking") return <svg {...STROKE}><path d="M8 3h8l-.5 5.5a3.5 3.5 0 0 1-7 0z" /><path d="M12 12v8M8.5 20h7" /></svg>;
   if (id === "dots") return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
   if (id === "menu") return <svg {...STROKE} stroke-width="2"><path d="M5 7h14M5 12h14M5 17h14" /></svg>;
+  if (id === "share") return <svg {...STROKE}><path d="M12 3v12M8 7l4-4 4 4" /><path d="M6 11H5a1 1 0 0 0-1 1v8a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-8a1 1 0 0 0-1-1h-1" /></svg>;
   if (id === "add") return <svg {...STROKE}><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M12 8v8M8 12h8" /></svg>;
   return null;
 }
@@ -179,15 +184,18 @@ function Goals({ picks, g, setG, step, total, onNext }) {
   );
 }
 
-function HomeScreen({ step, total, onDone }) {
+function HomeScreen({ browser, step, total, onDone }) {
+  const chrome = browser === "chrome";
   return (
     <div class="ob-screen">
       <Head step={step} total={total} title="Add Compound to your Home Screen" sub="It opens full screen, like an app." />
       <ol class="ob-list ob-howto">
         <li class="ob-row">
           <div class="ob-lead ob-num">1</div>
-          <div class="ob-how">Tap <span class="ob-inline"><Icon id="menu" /></span> on the left of the address bar, then <b>Share</b></div>
-          <span class="ob-chip"><Icon id="menu" /></span>
+          {chrome
+            ? <div class="ob-how">Tap <span class="ob-inline"><Icon id="share" /></span> on the right of the address bar</div>
+            : <div class="ob-how">Tap <span class="ob-inline"><Icon id="menu" /></span> on the left of the address bar, then <b>Share</b></div>}
+          <span class="ob-chip"><Icon id={chrome ? "share" : "menu"} /></span>
         </li>
         <li class="ob-row">
           <div class="ob-lead ob-num">2</div>
@@ -223,7 +231,7 @@ function Onboarding({ demo, onFinish }) {
   const [screen, setScreenRaw] = useState("trackers");
   const [picks, setPicks] = useState({});
   const [g, setG] = useState({ calOn: true, proOn: true, calTarget: "", proMin: "", sessionsPerWeek: 4, stepTarget: 10000, drinkMax: "" });
-  const home = isIphoneSafari();
+  const home = homeBrowser();
   const onlyWeight = !!picks.weight && !TILES.some((t) => t.id !== "weight" && picks[t.id]);
   const total = 1 + (onlyWeight ? 0 : 1) + (home ? 1 : 0);
 
@@ -245,7 +253,7 @@ function Onboarding({ demo, onFinish }) {
   const afterGoals = () => { save(); if (home) setScreen("home"); else onFinish(); };
 
   if (screen === "goals") return <Goals picks={picks} g={g} setG={setG} step={2} total={total} onNext={afterGoals} />;
-  if (screen === "home") return <HomeScreen step={total} total={total} onDone={onFinish} />;
+  if (screen === "home") return <HomeScreen browser={home} step={total} total={total} onDone={onFinish} />;
   return <Trackers picks={picks} setPicks={setPicks} step={1} total={total} onNext={() => (onlyWeight ? afterGoals() : setScreen("goals"))} />;
 }
 
