@@ -199,7 +199,7 @@ function HomeScreen({ browser, step, total, onDone }) {
         </li>
         <li class="ob-row">
           <div class="ob-lead ob-num">2</div>
-          <div class="ob-how">Scroll down, tap <b>Add to Home Screen</b>, then <b>Add</b></div>
+          <div class="ob-how">Tap <b>View More</b>, then <b>Add to Home Screen</b></div>
           <span class="ob-chip"><Icon id="add" /></span>
         </li>
       </ol>
