@@ -319,21 +319,27 @@
   }
 
   // ---------- sign-in screen ----------
-  function showSignIn(config) {
+  // Styles: theme.css ("Sign-in screen"). The name, tagline and button sit
+  // centred as one block; the error line under the button keeps its space
+  // so nothing moves when it shows.
+  function showSignIn(config, opts) {
+    opts = opts || {};
     return new Promise(function (resolve) {
       var root = document.createElement("div");
       root.id = "hl-signin";
-      root.style.cssText = "min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:20px;" +
-        "padding:24px;background:#111827;color:#e2e8f0;font:15px/1.5 -apple-system,system-ui,sans-serif;text-align:center";
       root.innerHTML =
-        '<img src="icon-192.png" alt="" width="72" height="72" style="border-radius:16px">' +
-        '<div><div id="hl-name" style="font-size:22px;font-weight:700;color:#f8fafc"></div>' +
-        '<div style="color:#94a3b8;margin-top:4px">Sign in to keep your log in sync across your devices.</div></div>' +
-        '<div id="hl-gbtn" style="min-height:44px"></div>' +
-        '<div id="hl-err" style="color:#f87171;font-size:13px;min-height:20px"></div>';
+        '<div class="ob-si">' +
+        '<h1 class="ob-wm"><span class="ob-c"></span><span class="ob-rest"></span></h1>' +
+        '<p class="ob-tag">Track the habits that make you healthier, and see your progress build.</p>' +
+        '<div id="hl-gbtn"></div>' +
+        '<div id="hl-err" class="ob-err" role="status"></div>' +
+        '</div>';
       document.getElementById("root").appendChild(root);
-      root.querySelector("#hl-name").textContent = document.title; // app name lives in index.html
+      var name = document.title || "Compound"; // app name lives in index.html
+      root.querySelector(".ob-c").textContent = name.charAt(0);
+      root.querySelector(".ob-rest").textContent = name.slice(1);
       var err = root.querySelector("#hl-err");
+      var block = root.querySelector(".ob-si");
 
       function done(data) {
         root.remove();
@@ -352,13 +358,13 @@
       if (isLocal) {
         var dev = document.createElement("button");
         dev.textContent = "Dev sign-in (local only)";
-        dev.style.cssText = "background:#334155;color:#fff;border:0;border-radius:8px;padding:10px 16px;font:inherit";
+        dev.className = "ob-dev";
         dev.onclick = function () {
           api("/api/auth/dev", { method: "POST", body: { email: "dev@example.com" } }).then(function (r) {
             if (r.status === 200) done(r.data); else err.textContent = "Dev sign-in is off (set DEV_LOGIN=1 in .dev.vars).";
           });
         };
-        root.insertBefore(dev, err);
+        block.insertBefore(dev, err);
       }
 
       if (!config.googleClientId) {
@@ -372,11 +378,12 @@
         google.accounts.id.initialize({
           client_id: config.googleClientId,
           callback: onCredential,
-          auto_select: true,
+          auto_select: !opts.demo,
           itp_support: true,
         });
         google.accounts.id.renderButton(root.querySelector("#hl-gbtn"), {
-          theme: "filled_black", size: "large", shape: "pill", text: "signin_with", width: 260,
+          theme: "outline", size: "large", shape: "pill", text: "signin_with", logo_alignment: "center",
+          width: Math.max(200, Math.min(400, block.clientWidth)),
         });
       };
       s.onerror = function () { err.textContent = "Couldn't load Google sign-in. Check your connection."; };
@@ -400,8 +407,25 @@
     }
   }
 
+  // ?onboarding shows the sign-in screen and onboarding without saving
+  // anything, so it can be previewed on an account that's already set up.
+  var demo = /[?&]onboarding\b/.test(location.search);
+
+  // A brand-new account goes through onboarding (settings.js) before the app.
+  function onboardIfNew() {
+    if (!window.__compoundOnboard) return Promise.resolve();
+    if (!demo && !(window.__compoundNeedsOnboarding && window.__compoundNeedsOnboarding(readLog()))) return Promise.resolve();
+    return window.__compoundOnboard({ demo: demo }).then(function () {
+      // drop ?onboarding so a reload goes straight to the app
+      if (demo) { try { history.replaceState(null, "", location.pathname); } catch (e) {} }
+    });
+  }
+
   function boot() {
     api("/api/me").then(function (r) {
+      if (r.status === 200 && demo) {
+        return api("/api/config").then(function (c) { return showSignIn(c.data || {}, { demo: true }); });
+      }
       if (r.status === 200) return r.data;
       if (r.status === 401) {
         return api("/api/config").then(function (c) { return showSignIn(c.data || {}); });
@@ -416,6 +440,8 @@
       }
       meta.email = user.email; saveMeta();
       return reconcile();
+    }).then(function () {
+      return onboardIfNew();
     }).then(function () {
       loadApp();
     }).catch(function () {

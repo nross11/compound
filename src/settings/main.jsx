@@ -10,6 +10,7 @@ import {
   MUSCLES, read as readTrain, write as writeTrain, exerciseHistory, bestSet, fmtSet, fmtSets, niceDate,
   restDefault, weightStep, fmtRest, cleanName, exerciseUsage, renameExercise, unitLabel, isKg, STEPS_LB, STEPS_KG,
 } from "../train/data.js";
+import { Switch } from "./onboarding.jsx";
 
 const KEY = "foodlog:v5";
 const LOCAL_BACKUP = "healthlog:local-backup";
@@ -41,12 +42,19 @@ function trackers() {
   if (!cached) cached = trackersOf((readLog() || {}).settings);
   return cached;
 }
-window.__ct = (name) => trackers()[name] !== false;
+// "calories" and "protein" are parts of Food: each can be turned off on its
+// own (trackers.calories / trackers.protein false), and both are off when Food is.
+function isOn(t, name) {
+  if (name === "calories" || name === "protein") return t.food !== false && t[name] !== false;
+  return t[name] !== false;
+}
+window.__ct = (name) => isOn(trackers(), name);
 window.__ctCols = (area, fallback) => {
   const t = trackers();
+  const food = (isOn(t, "calories") ? 1 : 0) + (isOn(t, "protein") ? 1 : 0);
   const n = area === "log"
-    ? (t.food ? 2 : 0) + (t.steps ? 1 : 0) + (t.weight ? 1 : 0)
-    : (t.food ? 2 : 0) + (t.training ? 1 : 0) + (t.steps ? 1 : 0) + (t.drinking ? 1 : 0);
+    ? food + (t.steps ? 1 : 0) + (t.weight ? 1 : 0)
+    : food + (t.training ? 1 : 0) + (t.steps ? 1 : 0) + (t.drinking ? 1 : 0);
   return n || fallback;
 };
 
@@ -131,15 +139,32 @@ function TrackerPicker({ value, onChange }) {
   );
 }
 
-function Targets({ t, s, set }) {
+// Calories and protein each have a switch (same as onboarding). Off hides
+// that number across the app; its stepper goes away until it's back on.
+function FoodGoal({ on, name, onToggle, children }) {
+  return (
+    <div class={"cs-food-row" + (on ? "" : " off")}>
+      <Switch on={on} label={"Track " + name.toLowerCase()} onChange={onToggle} />
+      {on ? children : <span class="cs-row-label">{name}</span>}
+    </div>
+  );
+}
+
+function Targets({ t, s, set, setT }) {
   const any = TRACKERS.some((x) => t[x.id] !== false && x.id !== "weight");
+  const calOn = t.calories !== false, proOn = t.protein !== false;
+  const toggle = (k) => (v) => setT(Object.assign({}, t, { [k]: v }));
   return (
     <Fragment>
       {t.food !== false && (
         <section class="cs-card">
           <h3 style={{ color: "#5eead4" }}>Food</h3>
-          <Stepper label="Calories a day" value={s.calTarget} onChange={(v) => set({ calTarget: v })} step={50} min={800} max={6000} />
-          <Stepper label="Protein a day, at least" value={s.proMin} onChange={(v) => set({ proMin: v })} step={5} min={0} max={400} suffix="g" />
+          <FoodGoal on={calOn} name="Calories" onToggle={toggle("calories")}>
+            <Stepper label="Calories a day" value={s.calTarget} onChange={(v) => set({ calTarget: v })} step={50} min={800} max={6000} />
+          </FoodGoal>
+          <FoodGoal on={proOn} name="Protein" onToggle={toggle("protein")}>
+            <Stepper label="Protein a day, at least" value={s.proMin} onChange={(v) => set({ proMin: v })} step={5} min={0} max={400} suffix="g" />
+          </FoodGoal>
         </section>
       )}
       {t.training !== false && (
@@ -541,12 +566,16 @@ function Settings() {
     if (bodyRef.current) bodyRef.current.scrollTop = 0;
   };
   const guard = (d) => { editDirty.current = d; };
-  const none = !TRACKERS.some((x) => t[x.id] !== false);
+  // Food with both calories and protein switched off counts as off.
+  const foodOn = t.food !== false && (t.calories !== false || t.protein !== false);
+  const none = !TRACKERS.some((x) => (x.id === "food" ? foodOn : t[x.id] !== false));
   const set = (p) => { setS(Object.assign({}, s, p)); setDirty(true); };
   unsaved = dirty && !saving;
   const save = async () => {
     setSaving(true);
-    await saveSettings(Object.assign(clean(s), { trackers: t }), { tab: t.training === false && activeTab() === "Train" ? "Log" : undefined });
+    const saved = Object.assign({}, t);
+    if (!foodOn) { saved.food = false; delete saved.calories; delete saved.protein; }
+    await saveSettings(Object.assign(clean(s), { trackers: saved }), { tab: t.training === false && activeTab() === "Train" ? "Log" : undefined });
   };
   if (view) {
     const title = view.list ? "Exercises" : view.add ? "New exercise" : null;
@@ -577,7 +606,7 @@ function Settings() {
         {none && <p class="cs-status cs-bad">Pick at least one.</p>}
 
         <h3 class="cs-section">Targets</h3>
-        <Targets t={t} s={s} set={set} />
+        <Targets t={t} s={s} set={set} setT={(v) => { setT(v); setDirty(true); }} />
 
         {(t.training !== false || t.weight !== false) && <UnitsSection onChange={() => setUnitTick((n) => n + 1)} />}
 
