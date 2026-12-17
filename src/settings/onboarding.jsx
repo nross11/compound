@@ -44,6 +44,7 @@ export function Icon({ id }) {
   if (id === "weight") return <svg {...STROKE}><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M8.5 9.5a5 5 0 0 1 7 0l-2.2 2.5h-2.6z" /></svg>;
   if (id === "drinking") return <svg {...STROKE}><path d="M8 3h8l-.5 5.5a3.5 3.5 0 0 1-7 0z" /><path d="M12 12v8M8.5 20h7" /></svg>;
   if (id === "dots") return <svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></svg>;
+  if (id === "menu") return <svg {...STROKE} stroke-width="2"><path d="M5 7h14M5 12h14M5 17h14" /></svg>;
   if (id === "add") return <svg {...STROKE}><rect x="3.5" y="3.5" width="17" height="17" rx="4" /><path d="M12 8v8M8 12h8" /></svg>;
   return null;
 }
@@ -91,7 +92,7 @@ function Stepper({ label, value, step, keyName, onChange }) {
   );
 }
 
-function Switch({ on, label, onChange }) {
+export function Switch({ on, label, onChange }) {
   return (
     <button type="button" role="switch" aria-checked={on} aria-label={label} class={"ob-switch" + (on ? " on" : "")} onClick={() => onChange(!on)}>
       <span />
@@ -185,8 +186,8 @@ function HomeScreen({ step, total, onDone }) {
       <ol class="ob-list ob-howto">
         <li class="ob-row">
           <div class="ob-lead ob-num">1</div>
-          <div class="ob-how">Tap <b>···</b> next to the address bar, then <b>Share</b></div>
-          <span class="ob-chip"><Icon id="dots" /></span>
+          <div class="ob-how">Tap <span class="ob-inline"><Icon id="menu" /></span> on the left of the address bar, then <b>Share</b></div>
+          <span class="ob-chip"><Icon id="menu" /></span>
         </li>
         <li class="ob-row">
           <div class="ob-lead ob-num">2</div>

@@ -330,6 +330,12 @@ html #compound-settings .cs-textarea { background: var(--cx-raise); border-color
 .ob-err { margin-top: 12px; min-height: 20px; font-size: 14px; line-height: 20px; text-align: center; color: var(--cx-rose); }
 .ob-dev { margin-top: 12px; height: 44px; border: 1px solid var(--cx-line-2); border-radius: 999px; background: var(--cx-card); color: var(--cx-fg-2); font: 600 14px var(--cx-text); }
 
+/* Settings' Food card: a switch on Calories and on Protein */
+.cs-food-row { display: flex; align-items: center; gap: 12px; min-height: 44px; }
+.cs-food-row > .cs-row { flex: 1; min-width: 0; }
+html #compound-settings .cs-food-row .cs-stepper { width: 150px; }
+html #compound-settings .cs-food-row.off .cs-row-label { color: var(--cx-faint); }
+
 /* ---------- Onboarding (src/settings/onboarding.jsx) ---------- */
 #compound-onboard { background: var(--cx-bg); color: var(--cx-fg); font-family: var(--cx-text); -webkit-tap-highlight-color: transparent; }
 #compound-onboard button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
@@ -364,9 +370,9 @@ html #compound-settings .cs-textarea { background: var(--cx-raise); border-color
 .ob-lead-ic svg { width: 24px; height: 24px; }
 .ob-row.off .ob-lb b { color: var(--cx-faint); }
 .ob-row.off .ob-lb span { color: var(--cx-ghost); }
-#compound-onboard .ob-switch { width: 44px; height: 26px; border-radius: 13px; background: var(--cx-line-2); position: relative; flex: none; }
+#compound-onboard .ob-switch, #compound-settings .ob-switch { width: 44px; height: 26px; border-radius: 13px; background: var(--cx-line-2); position: relative; flex: none; }
 .ob-switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 10px; background: var(--cx-mute); transition: left .15s, background .15s; }
-#compound-onboard .ob-switch.on { background: var(--cx-orange); }
+#compound-onboard .ob-switch.on, #compound-settings .ob-switch.on { background: var(--cx-orange); }
 .ob-switch.on span { left: 21px; background: var(--cx-bone); }
 .ob-box, .ob-stepper { width: 146px; height: 44px; flex: none; box-sizing: border-box; border-radius: 12px; background: var(--cx-bg); border: 1.5px solid var(--cx-line-2); }
 .ob-box { display: flex; align-items: baseline; justify-content: flex-end; gap: 5px; padding: 0 12px; line-height: 41px; cursor: text; }
@@ -387,6 +393,8 @@ html #compound-settings .cs-textarea { background: var(--cx-raise); border-color
 .ob-howto .ob-row { min-height: 76px; padding: 12px 12px 12px 6px; }
 .ob-num { font-family: var(--cx-display); font-weight: 900; font-size: 40px; line-height: 1; color: var(--cx-amber); }
 .ob-how { flex: 1; font-size: 15px; line-height: 1.4; color: var(--cx-fg-2); }
+.ob-inline { display: inline-block; vertical-align: -3px; color: var(--cx-fg); }
+.ob-inline svg { width: 18px; height: 18px; }
 .ob-how b { color: var(--cx-fg); font-weight: 700; }
 .ob-chip { width: 44px; height: 44px; flex: none; box-sizing: border-box; border-radius: 12px; background: var(--cx-bg); border: 1.5px solid var(--cx-line-2); display: grid; place-items: center; color: var(--cx-fg); }
 .ob-chip svg { width: 22px; height: 22px; }

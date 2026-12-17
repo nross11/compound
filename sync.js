@@ -415,7 +415,10 @@
   function onboardIfNew() {
     if (!window.__compoundOnboard) return Promise.resolve();
     if (!demo && !(window.__compoundNeedsOnboarding && window.__compoundNeedsOnboarding(readLog()))) return Promise.resolve();
-    return window.__compoundOnboard({ demo: demo });
+    return window.__compoundOnboard({ demo: demo }).then(function () {
+      // drop ?onboarding so a reload goes straight to the app
+      if (demo) { try { history.replaceState(null, "", location.pathname); } catch (e) {} }
+    });
   }
 
   function boot() {
