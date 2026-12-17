@@ -306,8 +306,96 @@ html #compound-settings .cs-step:active { background: var(--cx-line-2) !importan
 html #compound-settings .cs-file { background: var(--cx-card); border-color: var(--cx-line-2); }
 html #compound-settings .cs-textarea { background: var(--cx-raise); border-color: var(--cx-line-2); }
 
-/* ---------- Sign-in screen ---------- */
-#hl-signin { background: var(--cx-bg) !important; color: var(--cx-fg) !important; font-family: var(--cx-text) !important; }
+/* ---------- Sign-in screen (sync.js) ---------- */
+#hl-signin {
+  min-height: 100vh; min-height: 100dvh; box-sizing: border-box;
+  max-width: 576px; margin: 0 auto;
+  display: flex; flex-direction: column; justify-content: center;
+  padding: env(safe-area-inset-top, 0px) 16px env(safe-area-inset-bottom, 0px);
+  background: var(--cx-bg); color: var(--cx-fg); font-family: var(--cx-text);
+}
+/* the wordmark fills the block's width */
+.ob-si { container-type: inline-size; display: flex; flex-direction: column; }
+.ob-wm {
+  align-self: flex-start; margin: 0 0 14px;
+  font-family: var(--cx-display); font-weight: 900; text-transform: uppercase;
+  font-size: 20vw; font-size: calc(100cqw / 4.19); line-height: .82; letter-spacing: -.005em;
+  white-space: nowrap; color: var(--cx-fg);
+}
+/* the app icon's orange C over an amber bar */
+.ob-wm .ob-c { color: var(--cx-orange); position: relative; display: inline-block; }
+.ob-wm .ob-c::after { content: ""; position: absolute; left: 4%; right: 4%; bottom: -.16em; height: .075em; border-radius: 2px; background: var(--cx-amber); }
+.ob-tag { margin: 16px 0 0; max-width: 340px; font-size: 18px; line-height: 1.4; color: var(--cx-fg-2); }
+#hl-gbtn { margin-top: 32px; min-height: 44px; display: flex; justify-content: center; }
+.ob-err { margin-top: 12px; min-height: 20px; font-size: 14px; line-height: 20px; text-align: center; color: var(--cx-rose); }
+.ob-dev { margin-top: 12px; height: 44px; border: 1px solid var(--cx-line-2); border-radius: 999px; background: var(--cx-card); color: var(--cx-fg-2); font: 600 14px var(--cx-text); }
+
+/* ---------- Onboarding (src/settings/onboarding.jsx) ---------- */
+#compound-onboard { background: var(--cx-bg); color: var(--cx-fg); font-family: var(--cx-text); -webkit-tap-highlight-color: transparent; }
+#compound-onboard button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+.ob-screen {
+  max-width: 576px; margin: 0 auto; box-sizing: border-box;
+  min-height: 100vh; min-height: 100dvh;
+  display: flex; flex-direction: column;
+  padding: calc(env(safe-area-inset-top, 0px) + 12px) 16px calc(env(safe-area-inset-bottom, 0px) + 16px);
+}
+.ob-eye { margin: 0 0 8px; font-size: 12px; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; color: var(--cx-amber); }
+.ob-title { margin: 0; font-family: var(--cx-display); font-weight: 900; font-size: 44px; line-height: .9; letter-spacing: -.005em; text-transform: uppercase; color: var(--cx-fg); }
+.ob-sub { margin: 12px 0 0; font-size: 15px; line-height: 1.45; color: var(--cx-dim); }
+.ob-list { margin: 24px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+.ob-lb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; text-align: left; }
+.ob-lb b { font-family: var(--cx-display); font-weight: 900; font-size: 26px; line-height: .9; letter-spacing: .005em; text-transform: uppercase; color: var(--cx-fg); }
+.ob-lb span { font-size: 13px; color: var(--cx-mute); }
+
+/* step 1: tracker tiles */
+#compound-onboard .ob-tile { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 68px; box-sizing: border-box; padding: 12px 16px; border-radius: 16px; background: var(--cx-raise); border: 1.5px solid var(--cx-line); }
+.ob-tile-ic { display: grid; flex: none; color: var(--cx-dim); }
+.ob-tile-ic svg { width: 24px; height: 24px; }
+.ob-check { width: 26px; height: 26px; flex: none; box-sizing: border-box; border-radius: 13px; border: 1.5px solid var(--cx-ghost); display: grid; place-items: center; color: var(--cx-orange-ink); }
+#compound-onboard .ob-tile.on { background: var(--cx-card); border-color: var(--cx-orange); }
+.ob-tile.on .ob-tile-ic { color: var(--cx-orange); }
+.ob-tile.on .ob-check { background: var(--cx-orange); border-color: var(--cx-orange); }
+
+/* step 2: goal rows. The leading column holds a switch or the tracker icon,
+   so names and boxes line up on every row. */
+.ob-row { display: flex; align-items: center; gap: 12px; min-height: 68px; box-sizing: border-box; padding: 10px 12px 10px 6px; border-radius: 16px; background: var(--cx-raise); border: 1.5px solid var(--cx-line); }
+.ob-lead { width: 44px; flex: none; display: grid; place-items: center; }
+.ob-lead-ic { display: grid; color: var(--cx-dim); }
+.ob-lead-ic svg { width: 24px; height: 24px; }
+.ob-row.off .ob-lb b { color: var(--cx-faint); }
+.ob-row.off .ob-lb span { color: var(--cx-ghost); }
+#compound-onboard .ob-switch { width: 44px; height: 26px; border-radius: 13px; background: var(--cx-line-2); position: relative; flex: none; }
+.ob-switch span { position: absolute; top: 3px; left: 3px; width: 20px; height: 20px; border-radius: 10px; background: var(--cx-mute); transition: left .15s, background .15s; }
+#compound-onboard .ob-switch.on { background: var(--cx-orange); }
+.ob-switch.on span { left: 21px; background: var(--cx-bone); }
+.ob-box, .ob-stepper { width: 146px; height: 44px; flex: none; box-sizing: border-box; border-radius: 12px; background: var(--cx-bg); border: 1.5px solid var(--cx-line-2); }
+.ob-box { display: flex; align-items: baseline; justify-content: flex-end; gap: 5px; padding: 0 12px; line-height: 41px; cursor: text; }
+.ob-box:focus-within, .ob-stepper:focus-within { border-color: var(--cx-orange); }
+.ob-box input, .ob-stepper input {
+  min-width: 0; padding: 0; border: 0; outline: 0; background: transparent; color: var(--cx-fg);
+  font-family: var(--cx-display); font-weight: 800; font-size: 24px; font-variant-numeric: tabular-nums; caret-color: var(--cx-orange);
+}
+.ob-box input { flex: 1; width: 100%; text-align: right; height: 41px; }
+.ob-box span { font-size: 13px; color: var(--cx-faint); }
+.ob-box.empty span { color: var(--cx-ghost); }
+.ob-stepper { display: flex; align-items: center; padding: 0 2px; }
+#compound-onboard .ob-stepper button { width: 34px; height: 40px; flex: none; font-size: 20px; color: var(--cx-fg-2); border-radius: 10px; }
+#compound-onboard .ob-stepper button:active { background: var(--cx-line-2); }
+.ob-stepper input { flex: 1; width: 100%; text-align: center; height: 40px; }
+
+/* step 3: Home Screen how-to */
+.ob-howto .ob-row { min-height: 76px; padding: 12px 12px 12px 6px; }
+.ob-num { font-family: var(--cx-display); font-weight: 900; font-size: 40px; line-height: 1; color: var(--cx-amber); }
+.ob-how { flex: 1; font-size: 15px; line-height: 1.4; color: var(--cx-fg-2); }
+.ob-how b { color: var(--cx-fg); font-weight: 700; }
+.ob-chip { width: 44px; height: 44px; flex: none; box-sizing: border-box; border-radius: 12px; background: var(--cx-bg); border: 1.5px solid var(--cx-line-2); display: grid; place-items: center; color: var(--cx-fg); }
+.ob-chip svg { width: 22px; height: 22px; }
+
+/* Next / Done sit at the bottom of every step */
+.ob-foot { margin-top: auto; padding-top: 24px; display: flex; flex-direction: column; }
+#compound-onboard .ob-next { height: 56px; border-radius: 16px; background: var(--cx-orange); color: var(--cx-orange-ink); font-family: var(--cx-display); font-weight: 900; font-size: 28px; letter-spacing: .01em; text-transform: uppercase; }
+#compound-onboard .ob-next:disabled { background: var(--cx-card); color: var(--cx-ghost); cursor: default; }
+#compound-onboard .ob-skip { height: 44px; font-size: 15px; font-weight: 600; color: var(--cx-dim); }
 /* Google's button frame is a light page inside a dark one. When the two
    color schemes differ the browser paints an opaque white backing behind the
    frame, so match the frame to Google's page. */

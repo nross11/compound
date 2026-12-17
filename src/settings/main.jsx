@@ -10,6 +10,7 @@ import {
   MUSCLES, read as readTrain, write as writeTrain, exerciseHistory, bestSet, fmtSet, fmtSets, niceDate,
   restDefault, weightStep, fmtRest, cleanName, exerciseUsage, renameExercise, unitLabel, isKg, STEPS_LB, STEPS_KG,
 } from "../train/data.js";
+import "./onboarding.jsx";
 
 const KEY = "foodlog:v5";
 const LOCAL_BACKUP = "healthlog:local-backup";
@@ -41,12 +42,19 @@ function trackers() {
   if (!cached) cached = trackersOf((readLog() || {}).settings);
   return cached;
 }
-window.__ct = (name) => trackers()[name] !== false;
+// "calories" and "protein" are parts of Food: each can be turned off on its
+// own (trackers.calories / trackers.protein false), and both are off when Food is.
+function isOn(t, name) {
+  if (name === "calories" || name === "protein") return t.food !== false && t[name] !== false;
+  return t[name] !== false;
+}
+window.__ct = (name) => isOn(trackers(), name);
 window.__ctCols = (area, fallback) => {
   const t = trackers();
+  const food = (isOn(t, "calories") ? 1 : 0) + (isOn(t, "protein") ? 1 : 0);
   const n = area === "log"
-    ? (t.food ? 2 : 0) + (t.steps ? 1 : 0) + (t.weight ? 1 : 0)
-    : (t.food ? 2 : 0) + (t.training ? 1 : 0) + (t.steps ? 1 : 0) + (t.drinking ? 1 : 0);
+    ? food + (t.steps ? 1 : 0) + (t.weight ? 1 : 0)
+    : food + (t.training ? 1 : 0) + (t.steps ? 1 : 0) + (t.drinking ? 1 : 0);
   return n || fallback;
 };
 
