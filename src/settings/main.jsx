@@ -57,6 +57,36 @@ window.__ctCols = (area, fallback) => {
     : food + (t.training ? 1 : 0) + (t.steps ? 1 : 0) + (t.drinking ? 1 : 0);
   return n || fallback;
 };
+// The Log tab is where food, weight, steps and drinks are entered. With only
+// Training on there's nothing to log there, so app.js hides the tab and opens
+// on Train. Its empty-day help text and input hint list only what's tracked.
+function logParts(t) {
+  return {
+    food: isOn(t, "calories") || isOn(t, "protein"),
+    weight: t.weight !== false,
+    steps: t.steps !== false,
+    drinking: t.drinking !== false,
+  };
+}
+window.__ctLog = () => { const p = logParts(trackers()); return p.food || p.weight || p.steps || p.drinking; };
+window.__ctLogHelp = () => {
+  const p = logParts(trackers());
+  const out = [];
+  if (p.food) out.push('Log a meal with its calories/protein: "chicken bowl 650/45". Saved foods take an amount: "200g yogurt", "2 eggs".');
+  const too = p.food ? " too" : "";
+  if (p.weight && p.steps) out.push(`Weight and steps go here${too}: "weighed 173.5", "11,200 steps".`);
+  else if (p.weight) out.push(`Weight goes here${too}: "weighed 173.5".`);
+  else if (p.steps) out.push(`Steps go here${too}: "11,200 steps".`);
+  if (p.drinking) out.push('Drinks work by name: "wine", "2 beers".');
+  out.push('Add "yesterday" or "on nov 19" for another day, or use the arrows.');
+  return out.join(" ");
+};
+window.__ctLogHint = () => {
+  const p = logParts(trackers());
+  const names = [p.food && "food", p.weight && "weight", p.steps && "steps", !p.food && p.drinking && "drinks"].filter(Boolean);
+  const s = names.length > 1 ? names.slice(0, -1).join(", ") + (names.length > 2 ? "," : "") + " or " + names[names.length - 1] : (names[0] || "food");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+};
 
 function flush() {
   const f = window.compoundStore && window.compoundStore.flush;
