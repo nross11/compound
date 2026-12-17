@@ -759,12 +759,20 @@ function Train() {
 // leaves its visible viewport out of line with the page. Every fixed element
 // (tab bar, rest bar, sheets) is then drawn that far from where it really is:
 // stranded mid-page, and sheets show up in the wrong place where taps miss.
-// A 1px scroll and back makes iOS line things up again, so we check after
-// things settle and nudge once per occurrence. Never while typing, because
-// an open keyboard shrinks the viewport on purpose.
+// A 1px scroll and back makes iOS line things up again. We do that every time
+// the keyboard closes, whether or not the numbers look wrong, and again (up
+// to a few tries, then harder) whenever the viewport still looks out of line.
+// Never while typing, because an open keyboard shrinks the viewport on purpose.
+
+// Only fields that bring up a keyboard count as typing. The tap-tick switches
+// on the steppers, ✓ and rest buttons are <input>s too: counting them made a
+// switch that kept focus after a tap look like typing, which blocked the fix.
+const NO_KEYBOARD = /^(checkbox|radio|button|submit|reset|range|color|file|image|hidden)$/;
 const typing = () => {
   const a = document.activeElement;
-  return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+  if (!a) return false;
+  if (a.isContentEditable || a.tagName === "TEXTAREA" || a.tagName === "SELECT") return true;
+  return a.tagName === "INPUT" && !NO_KEYBOARD.test(a.type);
 };
 // Sheets follow the part of the screen the keyboard leaves visible, so a
 // search box or button never ends up behind the keyboard. Only while typing:
@@ -790,29 +798,49 @@ const windowShort = () => {
   tallest[w] = Math.max(tallest[w] || 0, h);
   return !!(standalone && standalone.matches) && h < tallest[w] - 4;
 };
-let nudged = false, settleTimer = 0;
-function realign() {
-  const vv = window.visualViewport;
-  setSheetViewport();
-  if (!vv) return;
-  const short = windowShort();
-  if (!short && !viewportStuck(vv)) { nudged = false; return; }
-  if (nudged || typing()) return;
-  nudged = true;
-  if (short) {
-    // Make iOS measure the window again: one layout with the page hidden,
-    // never painted, keeping scroll position and focus.
-    const x = window.scrollX, y = window.scrollY, f = document.activeElement;
-    document.body.style.display = "none";
-    void document.body.offsetHeight;
-    document.body.style.display = "";
-    window.scrollTo(x, y);
-    if (f && f.focus) f.focus({ preventScroll: true });
-  }
+// Tries per occurrence. A new touch starts a new occurrence, so scrolling
+// the page gives a stuck screen another go.
+const MAX_TRIES = 3;
+let tries = 0, wasTyping = false, settleTimer = 0, recheckTimer = 0;
+// Make iOS lay the page out again: one layout with the page hidden, never
+// painted, keeping scroll position and focus.
+function relayout() {
+  const x = window.scrollX, y = window.scrollY, f = document.activeElement;
+  document.body.style.display = "none";
+  void document.body.offsetHeight;
+  document.body.style.display = "";
+  window.scrollTo(x, y);
+  if (f && f.focus && f !== document.body) f.focus({ preventScroll: true });
+}
+function nudge(hard) {
+  if (hard) relayout();
   const step = window.scrollY > 0 ? -1 : 1;
   window.scrollBy(0, step);
   // A timer, not a frame: iOS may not paint while stuck.
   setTimeout(() => window.scrollBy(0, -step), 50);
+  // Look again once things settle, even if iOS sends no event.
+  clearTimeout(recheckTimer);
+  recheckTimer = setTimeout(realign, 600);
+}
+function realign() {
+  const vv = window.visualViewport;
+  setSheetViewport();
+  if (!vv) return;
+  if (typing()) { wasTyping = true; return; }
+  const short = windowShort();
+  const stuck = short || viewportStuck(vv);
+  if (wasTyping) {
+    // The keyboard just closed: always line things up once.
+    wasTyping = false;
+    tries = 1;
+    nudge(short);
+    return;
+  }
+  if (!stuck) { tries = 0; return; }
+  if (tries >= MAX_TRIES) return;
+  // Later tries also make iOS lay the page out again.
+  nudge(short || tries > 0);
+  tries++;
 }
 function realignSoon() {
   setSheetViewport();
@@ -824,6 +852,12 @@ function watchViewport() {
   const opts = { passive: true };
   [[window, "scroll"], [window, "resize"], [window, "pageshow"], [document, "focusin"], [document, "focusout"], [document, "visibilitychange"]]
     .forEach(([t, ev]) => t.addEventListener(ev, realignSoon, opts));
+  // Leaving a text field means the keyboard is on its way down.
+  document.addEventListener("focusout", (e) => {
+    const t = e.target;
+    if (t && (t.isContentEditable || /^(TEXTAREA|SELECT)$/.test(t.tagName) || (t.tagName === "INPUT" && !NO_KEYBOARD.test(t.type)))) wasTyping = true;
+  }, opts);
+  document.addEventListener("touchstart", () => { tries = 0; }, opts);
   if (vv) {
     vv.addEventListener("resize", realignSoon, opts);
     vv.addEventListener("scroll", realignSoon, opts);
